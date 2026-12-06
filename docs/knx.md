@@ -18,6 +18,14 @@ start, including whether the active application settings came from ETS or the
 bootstrap, not necessarily a download still in progress; it is unavailable when the
 server or local control socket is unavailable. Credentials and URLs are omitted.
 
+The current ETS product has an MQTT password field but no username field. If an
+ETS broker and password are configured without a non-empty `SNAPDOG_MQTT_USERNAME`
+server environment variable, the password is ignored and MQTT may connect
+without authentication. The server logs a warning after logging is initialized,
+and the loaded-configuration panel shows it. Until the ETS product supports a
+username, configure the environment variable and restart the server; do not rely
+on the password field alone.
+
 ## ETS state and updates
 
 SnapDog OS configures a dedicated `/data/snapdog/knx-state` directory for ETS
@@ -28,7 +36,7 @@ controller's configuration guard to read the same state without exposing ETS
 credentials to other users. Initialization and server startup fail closed if
 these permissions are unsafe.
 
-The image build checks for KNX OS contract 2 in the packaged server binary,
+The image build checks for KNX OS contract 3 in the packaged server binary,
 and the service checks the contract again at startup. The currently pinned
 SnapDog 0.37.2 predates this contract, so an image build must fail until a
 released server containing it is pinned. The binary marker is a compatibility

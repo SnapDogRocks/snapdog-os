@@ -7,6 +7,8 @@ parameters. Remove all TOML group addresses before switching to device mode;
 existing mixed configurations are rejected on startup and require correction.
 Even an empty TOML group-address entry counts as present; the UI identifies it
 and provides an explicit removal action.
+Switching modes in the UI does not discard an existing gateway URL. Device mode
+cannot be saved until the user explicitly removes it or returns to client mode.
 
 In device mode, the optional KNX multicast interface accepts a local IPv4
 address or interface name. It selects the multicast interface; it does not

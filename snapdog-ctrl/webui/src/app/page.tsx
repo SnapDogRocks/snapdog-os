@@ -4246,7 +4246,6 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
                   const c = structuredClone(config);
                   if (c.knx) {
                     c.knx.role = role;
-                    if (role === "device") c.knx.url = null;
                   }
                   setConfig(c);
                 }}>

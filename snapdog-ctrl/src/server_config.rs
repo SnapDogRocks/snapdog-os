@@ -647,6 +647,37 @@ fn validate_integrations(config: &ServerConfig) -> Result<()> {
                 !url.contains('\n') && !url.contains('\r'),
                 "KNX gateway URL must be a single line"
             );
+        } else {
+            anyhow::ensure!(
+                knx.individual_address
+                    .as_deref()
+                    .is_some_and(|s| !s.trim().is_empty()),
+                "KNX device mode requires an individual address (for example 1.1.100)"
+            );
+            let global = [
+                &knx.server_online,
+                &knx.all_stop,
+                &knx.all_mute,
+                &knx.all_mute_status,
+                &knx.system_fault,
+                &knx.knx_time,
+            ];
+            let has_value = |v: Option<&str>| v.is_some_and(|s| !s.trim().is_empty());
+            let mixed = global.iter().any(|v| has_value(v.as_deref()))
+                || config
+                    .zones
+                    .iter()
+                    .filter_map(|z| z.knx.as_ref())
+                    .any(|k| zone_knx_values(k).iter().any(|(_, v)| has_value(*v)))
+                || config
+                    .clients
+                    .iter()
+                    .filter_map(|c| c.knx.as_ref())
+                    .any(|k| client_knx_values(k).iter().any(|(_, v)| has_value(*v)));
+            anyhow::ensure!(
+                !mixed,
+                "KNX device mode uses ETS group addresses and cannot be combined with TOML group addresses. Remove the TOML group addresses and program ETS, or select client mode and configure a gateway URL."
+            );
         }
     }
 
@@ -1889,6 +1920,32 @@ fn parse_group_address_part(label: &str, part_name: &str, value: &str, max: u16)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_mode_rejects_mixed_group_addresses() {
+        let mut config = ServerConfig::default();
+        config.knx = Some(KnxConfig {
+            role: "device".into(),
+            individual_address: Some("1.1.100".into()),
+            ..KnxConfig::default()
+        });
+        assert!(validate_integrations(&config).is_ok());
+        config.knx.as_mut().unwrap().all_stop = Some("1/1/1".into());
+        assert!(
+            validate_integrations(&config)
+                .unwrap_err()
+                .to_string()
+                .contains("cannot be combined")
+        );
+        config.knx.as_mut().unwrap().all_stop = None;
+        config.knx.as_mut().unwrap().individual_address = None;
+        assert!(
+            validate_integrations(&config)
+                .unwrap_err()
+                .to_string()
+                .contains("individual address")
+        );
+    }
 
     /// `SnapDog` 0.30 takes `[http].bind` as an address, an interface name or a list of them. A
     /// save from the form must not turn a list into the default "all interfaces".

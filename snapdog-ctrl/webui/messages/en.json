@@ -354,6 +354,7 @@
     "baseTopic": "Base Topic",
     "knx": "KNX",
     "knxMode": "Mode",
+    "knxIndividualAddress": "Individual address",
     "knxClient": "Client",
     "knxDevice": "Device (ETS-programmable)",
     "gatewayUrl": "Gateway URL",

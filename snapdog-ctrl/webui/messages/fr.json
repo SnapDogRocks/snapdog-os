@@ -368,6 +368,7 @@
     "baseTopic": "Topic de base",
     "knx": "KNX",
     "knxMode": "Mode",
+    "knxIndividualAddress": "Adresse individuelle",
     "knxClient": "Client",
     "knxDevice": "Appareil (programmable ETS)",
     "gatewayUrl": "URL de la passerelle",

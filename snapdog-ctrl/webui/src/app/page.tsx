@@ -3999,6 +3999,7 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
   const mqttTopicId = useId();
   const knxModeId = useId();
   const knxUrlId = useId();
+  const knxIndividualAddressId = useId();
 
   const toggleMqtt = (on: boolean) => {
     const c = structuredClone(config);
@@ -4115,6 +4116,12 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
                     aria-describedby={gatewayInvalid ? `${knxUrlId}-error` : undefined}
                   />
                   {gatewayInvalid && <p id={`${knxUrlId}-error`} className="text-xs text-destructive" role="alert">{t("knxGatewayRequired")}</p>}
+                </Field>
+              )}
+              {config.knx.role === "device" && (
+                <Field label={t("knxIndividualAddress")} htmlFor={knxIndividualAddressId}>
+                  <Input id={knxIndividualAddressId} value={config.knx.individual_address ?? ""}
+                    placeholder="1.1.100" onChange={(e) => updateKnx("individual_address", e.target.value || null)} />
                 </Field>
               )}
             </div>

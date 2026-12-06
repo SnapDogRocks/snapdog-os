@@ -224,6 +224,8 @@ pub struct MqttConfig {
 pub struct KnxConfig {
     pub role: String,
     pub url: Option<String>,
+    #[serde(default)]
+    pub bind: Option<String>,
     pub individual_address: Option<String>,
     pub persist_ets_config: Option<bool>,
     pub restart_after_ets: Option<bool>,
@@ -243,6 +245,7 @@ impl Default for KnxConfig {
         Self {
             role: "client".into(),
             url: None,
+            bind: None,
             individual_address: None,
             persist_ets_config: None,
             restart_after_ets: None,
@@ -971,6 +974,7 @@ fn parse_document(doc: &DocumentMut) -> ServerConfig {
         config.knx = Some(KnxConfig {
             role: get_str(knx, "role", "client"),
             url: knx.get("url").and_then(|v| v.as_str()).map(String::from),
+            bind: get_optional_str(knx, "bind"),
             individual_address: get_optional_str(knx, "individual_address"),
             persist_ets_config: get_optional_bool(knx, "persist_ets_config"),
             restart_after_ets: get_optional_bool(knx, "restart_after_ets"),
@@ -1251,6 +1255,7 @@ fn apply_integration_sections(doc: &mut DocumentMut, config: &ServerConfig) {
         &[
             "role",
             "url",
+            "bind",
             "individual_address",
             "persist_ets_config",
             "restart_after_ets",
@@ -1270,6 +1275,7 @@ fn apply_integration_sections(doc: &mut DocumentMut, config: &ServerConfig) {
             if let Some(url) = &k.url {
                 t["url"] = toml_edit::value(url);
             }
+            insert_optional_str(&mut t, "bind", k.bind.as_deref());
             insert_optional_str(
                 &mut t,
                 "individual_address",
@@ -2084,6 +2090,22 @@ mod tests {
             doc["snapcast"]["streaming_bind"].as_str(),
             Some("192.168.10.5")
         );
+    }
+
+    #[test]
+    fn knx_multicast_interface_can_be_read_changed_and_cleared() {
+        let mut doc: DocumentMut =
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.100'\nbind = 'eth0'\n"
+                .parse()
+                .unwrap();
+        let mut config = parse_document(&doc);
+        assert_eq!(config.knx.as_ref().unwrap().bind.as_deref(), Some("eth0"));
+        config.knx.as_mut().unwrap().bind = Some("192.168.10.5".into());
+        apply_config(&mut doc, &config);
+        assert_eq!(doc["knx"]["bind"].as_str(), Some("192.168.10.5"));
+        config.knx.as_mut().unwrap().bind = None;
+        apply_config(&mut doc, &config);
+        assert!(doc["knx"].get("bind").is_none());
     }
 
     #[test]

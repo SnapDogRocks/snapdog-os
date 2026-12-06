@@ -203,8 +203,7 @@ function normalizeKnxValue(value: string) {
 
 function compactKnxValues<T extends object>(values: T) {
   const entries = Object.entries(values as Record<string, string | null | undefined>)
-    .map(([key, value]) => [key, typeof value === "string" ? value.trim() : ""] as const)
-    .filter(([, value]) => value !== "");
+    .filter(([, value]) => value !== null && value !== undefined);
   return entries.length > 0 ? Object.fromEntries(entries) as T : null;
 }
 
@@ -223,9 +222,9 @@ function collectServerValidationErrors(config: ServerConfig, t: ServerTranslator
     if (parts.length !== 3 || !parts.every((part, i) => /^\d+$/.test(part) && Number(part) <= (i === 2 ? 255 : 15))) {
       errors.push(t("knxIndividualInvalid"));
     }
-    const mixed = GLOBAL_KNX_FIELDS.some((field) => !!config.knx?.[field.key]?.trim()) ||
-      config.zones.some((zone) => getConfiguredKnxCount(zone.knx) > 0) ||
-      config.clients.some((client) => getConfiguredKnxCount(client.knx) > 0);
+    const mixed = GLOBAL_KNX_FIELDS.some((field) => config.knx?.[field.key] != null) ||
+      config.zones.some((zone) => hasKnxValues(zone.knx)) ||
+      config.clients.some((client) => hasKnxValues(client.knx));
     if (mixed) errors.push(t("knxMixedConfiguration"));
   }
 
@@ -3975,13 +3974,17 @@ function ServerZonesSubTab({ config, setConfig }: { config: ServerConfig; setCon
 
 function getConfiguredKnxCount(values: object | null) {
   if (!values) return 0;
-  return Object.values(values as Record<string, string | null | undefined>).filter((value) => typeof value === "string" && value.trim() !== "").length;
+  return Object.values(values as Record<string, string | null | undefined>).filter((value) => value != null).length;
 }
 
-function KnxAddressInput({ field, value, onChange }: { field: KnxField; value: string; onChange: (value: string | null) => void }) {
+function hasKnxValues(values: object | null) {
+  return values !== null && Object.values(values).some((value) => value !== null && value !== undefined);
+}
+
+function KnxAddressInput({ field, value, onChange }: { field: KnxField; value: string | null | undefined; onChange: (value: string | null) => void }) {
   const t = useTranslations("server");
   const id = useId();
-  const invalid = !isValidKnxGroupAddress(value);
+  const invalid = value != null && !isValidKnxGroupAddress(value);
 
   return (
     <div className="rounded-2xl bg-background/70 p-2.5 ring-1 ring-border/60">
@@ -3998,11 +4001,12 @@ function KnxAddressInput({ field, value, onChange }: { field: KnxField; value: s
         id={id}
         className="h-8 rounded-2xl font-mono text-xs"
         placeholder="1/2/3"
-        value={value}
+        value={value ?? ""}
         onChange={(event) => onChange(normalizeKnxValue(event.target.value))}
         aria-invalid={invalid}
         aria-describedby={invalid ? `${id}-error` : undefined}
       />
+      {value != null && value.trim() === "" && <Button type="button" variant="outline" size="xs" onClick={() => onChange(null)}>{t("knxRemoveEmptyAddress")}</Button>}
       {invalid && (
         <p id={`${id}-error`} className="mt-1 text-[11px] text-destructive" role="alert">
           {t("knxInvalidGa")}
@@ -4021,7 +4025,7 @@ function KnxAddressGrid({ fields, values, onChange }: { fields: readonly KnxFiel
         <KnxAddressInput
           key={field.key}
           field={field}
-          value={valueBag[field.key] ?? ""}
+          value={valueBag[field.key]}
           onChange={(value) => onChange(field.key, value)}
         />
       ))}
@@ -4159,6 +4163,7 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
   const knxModeId = useId();
   const knxUrlId = useId();
   const knxIndividualAddressId = useId();
+  const knxBindId = useId();
 
   const toggleMqtt = (on: boolean) => {
     const c = structuredClone(config);
@@ -4173,7 +4178,7 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
 
   const toggleKnx = (on: boolean) => {
     const c = structuredClone(config);
-    c.knx = on ? { role: "client", url: null, individual_address: null, persist_ets_config: null, restart_after_ets: null, start_prog_mode: false, server_online: null, all_stop: null, all_mute: null, all_mute_status: null, system_fault: null, knx_time: null, heartbeat_minutes: 5, sync_system_clock: false } : null;
+    c.knx = on ? { role: "client", url: null, bind: null, individual_address: null, persist_ets_config: null, restart_after_ets: null, start_prog_mode: false, server_online: null, all_stop: null, all_mute: null, all_mute_status: null, system_fault: null, knx_time: null, heartbeat_minutes: 5, sync_system_clock: false } : null;
     setConfig(c);
   };
   const updateKnx = (key: string, value: string | null) => {
@@ -4285,13 +4290,18 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
               )}
             </div>
 
+            {config.knx.role === "device" && <Field label={t("knxBind")} htmlFor={knxBindId}>
+              <Input id={knxBindId} value={config.knx.bind ?? ""} onChange={(e) => updateKnx("bind", e.target.value || null)} placeholder="eth0" />
+              <p className="text-xs text-muted-foreground">{t("knxBindHint")}</p>
+            </Field>}
+
             {config.knx.role === "device" && <p className="text-xs text-muted-foreground">{t("knxDeviceAddressesHint")}</p>}
             {config.knx.role === "device" && config.knx.url !== null && <div className="text-xs text-destructive" role="alert"><p>{t("knxDeviceGatewayConflict")}</p><Button type="button" variant="outline" size="xs" onClick={() => updateKnx("url", null)}>{t("knxRemoveGateway")}</Button></div>}
             {config.knx.role === "device" && config.knx.persist_ets_config === false && <div className="text-xs text-destructive" role="alert"><p>{t("knxDevicePersistenceRequired")}</p><Button type="button" variant="outline" size="xs" onClick={() => { const c = structuredClone(config); if (c.knx) c.knx.persist_ets_config = null; setConfig(c); }}>{t("knxEnablePersistence")}</Button></div>}
             {config.knx.role === "device" && <KnxDeviceStatusPanel />}
             <KnxObjectSection
               title={t("knxGlobalObjects")}
-              configured={GLOBAL_KNX_FIELDS.filter((field) => !!config.knx?.[field.key]?.trim()).length}
+              configured={GLOBAL_KNX_FIELDS.filter((field) => config.knx?.[field.key] != null).length}
               total={GLOBAL_KNX_FIELDS.length}
             >
               <KnxAddressGrid fields={GLOBAL_KNX_FIELDS} values={config.knx} onChange={(key, value) => updateKnx(key, value)} />

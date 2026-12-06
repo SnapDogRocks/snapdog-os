@@ -294,7 +294,8 @@
     "stagedTitle": "Update ready to activate"
   },
   "server": {
-    "knxMqttPasswordIgnored": "The ETS MQTT password is ignored because no username is configured. MQTT may connect without authentication. Set SNAPDOG_MQTT_USERNAME on the server.",
+    "knxMqttConfigurationInvalid": "MQTT is disabled because its loaded configuration is invalid. Check the ETS username, password and broker settings and the server logs.",
+    "knxMqttPasswordIgnored": "The ETS MQTT password is ignored because no username is configured. MQTT may connect without authentication. Program a username in ETS v15 or set SNAPDOG_MQTT_USERNAME on the server.",
     "knxSourceEts": "Active application settings: ETS.",
     "knxSourceBootstrap": "Active application settings: bootstrap TOML or defaults.",
     "knxBootstrapNotice": "These forms edit bootstrap TOML. After ETS programming and restart, ETS supplies the application settings. The values below are what the running server loaded; pending downloads may need a restart.",

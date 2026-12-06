@@ -312,6 +312,7 @@ export interface ServerStatus { enabled: boolean; running: boolean; status_known
 export interface KnxEffectiveConfiguration {
   source: "bootstrap" | "ets";
   mqtt_password_ignored: boolean;
+  mqtt_configuration_invalid: boolean;
   http_port: number;
   tls_enabled: boolean;
   sample_rate: number;

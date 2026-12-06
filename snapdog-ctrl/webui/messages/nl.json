@@ -294,7 +294,8 @@
     "stagedTitle": "Update klaar om te activeren"
   },
   "server": {
-    "knxMqttPasswordIgnored": "Het ETS-MQTT-wachtwoord wordt genegeerd omdat geen gebruikersnaam is ingesteld. MQTT kan zonder authenticatie verbinden. Stel SNAPDOG_MQTT_USERNAME in op de server.",
+    "knxMqttConfigurationInvalid": "MQTT is uitgeschakeld omdat de geladen configuratie ongeldig is. Controleer ETS-gebruikersnaam, wachtwoord en broker en het serverlogboek.",
+    "knxMqttPasswordIgnored": "Het ETS-MQTT-wachtwoord wordt genegeerd omdat geen gebruikersnaam is ingesteld. MQTT kan zonder authenticatie verbinden. Programmeer een gebruikersnaam in ETS v15 of stel SNAPDOG_MQTT_USERNAME in op de server.",
     "knxSourceEts": "Actieve toepassingsinstellingen: ETS.",
     "knxSourceBootstrap": "Actieve toepassingsinstellingen: opstart-TOML of standaardwaarden.",
     "knxBootstrapNotice": "Deze formulieren wijzigen de opstart-TOML. Na ETS-programmering en herstart levert ETS de toepassingsinstellingen. Hieronder staat de geladen configuratie; nieuwe downloads kunnen een herstart vereisen.",

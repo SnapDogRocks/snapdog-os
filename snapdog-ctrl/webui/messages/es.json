@@ -294,7 +294,8 @@
     "stagedTitle": "Actualización lista para activar"
   },
   "server": {
-    "knxMqttPasswordIgnored": "La contraseña MQTT de ETS se ignora porque no hay usuario configurado. MQTT puede conectarse sin autenticación. Define SNAPDOG_MQTT_USERNAME en el servidor.",
+    "knxMqttConfigurationInvalid": "MQTT está desactivado porque la configuración cargada no es válida. Comprueba el usuario, la contraseña y el broker de ETS y los registros del servidor.",
+    "knxMqttPasswordIgnored": "La contraseña MQTT de ETS se ignora porque no hay usuario configurado. MQTT puede conectarse sin autenticación. Programa un usuario en ETS v15 o define SNAPDOG_MQTT_USERNAME en el servidor.",
     "knxSourceEts": "Ajustes activos de la aplicación: ETS.",
     "knxSourceBootstrap": "Ajustes activos de la aplicación: TOML de arranque o valores predeterminados.",
     "knxBootstrapNotice": "Estos formularios editan el TOML de arranque. Tras programar con ETS y reiniciar, ETS proporciona los ajustes de la aplicación. Abajo se muestra la configuración cargada; las nuevas descargas pueden requerir un reinicio.",

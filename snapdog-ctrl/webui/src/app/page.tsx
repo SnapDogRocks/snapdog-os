@@ -4137,6 +4137,7 @@ function KnxEffectiveConfigurationPanel() {
         <p className="font-medium">{t("knxEffectiveTitle")}</p>
         <p>{t(effective.source === "ets" ? "knxSourceEts" : "knxSourceBootstrap")}</p>
         {effective.mqtt_password_ignored && <p className="text-destructive" role="alert">{t("knxMqttPasswordIgnored")}</p>}
+        {effective.mqtt_configuration_invalid && <p className="text-destructive" role="alert">{t("knxMqttConfigurationInvalid")}</p>}
         <p>{t("knxEffectiveAudio", { rate: effective.sample_rate, bits: effective.bit_depth, port: effective.http_port })}</p>
         <a href={`${effective.tls_enabled ? "https" : "http"}://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:${effective.http_port}`} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-4 hover:underline">{t("openWebui")} ↗</a>
         <ul className="space-y-1">

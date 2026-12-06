@@ -5,6 +5,9 @@ configuration supplies group addresses and SnapDog connects to a KNX gateway.
 In device mode, ETS supplies the group-address bindings and application
 parameters. Remove all TOML group addresses before switching to device mode;
 existing mixed configurations are rejected on startup and require correction.
+The legacy `[knx] mode` spelling is recognized as the role and is written back
+as `role`. If both are present, resolve the duplicate in the advanced TOML
+editor before using the structured editor.
 Even an empty TOML group-address entry counts as present; the UI identifies it
 and provides an explicit removal action.
 Switching modes in the UI does not discard an existing gateway URL. Device mode

@@ -481,6 +481,12 @@ fn render_candidate(source: &str, config: &ServerConfig) -> Result<String> {
             .parse::<DocumentMut>()
             .context("refusing to overwrite an invalid snapdog.toml")?
     };
+    if let Some(knx) = doc.get("knx").and_then(Item::as_table) {
+        anyhow::ensure!(
+            !(knx.contains_key("role") && knx.contains_key("mode")),
+            "KNX has both 'role' and its legacy alias 'mode'; resolve the duplicate in the advanced TOML editor before saving"
+        );
+    }
     for zone in source_tables(&doc, "zone") {
         if let Some(knx) = zone.get("knx").and_then(Item::as_table) {
             for (legacy, canonical) in [
@@ -985,7 +991,7 @@ fn parse_document(doc: &DocumentMut) -> ServerConfig {
 
     if let Some(knx) = doc.get("knx").and_then(Item::as_table) {
         config.knx = Some(KnxConfig {
-            role: get_str(knx, "role", "client"),
+            role: get_optional_str_alias(knx, "role", "mode").unwrap_or_else(|| "client".into()),
             url: knx.get("url").and_then(|v| v.as_str()).map(String::from),
             bind: get_optional_str(knx, "bind"),
             individual_address: get_optional_str(knx, "individual_address"),
@@ -1267,6 +1273,7 @@ fn apply_integration_sections(doc: &mut DocumentMut, config: &ServerConfig) {
         "knx",
         &[
             "role",
+            "mode",
             "url",
             "bind",
             "individual_address",
@@ -2038,6 +2045,30 @@ mod tests {
                 .to_string()
                 .contains("individual address")
         );
+    }
+
+    #[test]
+    fn legacy_knx_mode_alias_is_shown_validated_and_written_as_role() {
+        let source = "[knx]\nmode = 'device'\nindividual_address = '1.1.100'\n";
+        let doc: DocumentMut = source.parse().unwrap();
+        let config = parse_document(&doc);
+        assert_eq!(config.knx.as_ref().unwrap().role, "device");
+        assert!(validate_knx_mode(&config).is_ok());
+        let rendered: DocumentMut = render_candidate(source, &config).unwrap().parse().unwrap();
+        assert_eq!(rendered["knx"]["role"].as_str(), Some("device"));
+        assert!(rendered["knx"].get("mode").is_none());
+
+        let mixed = "[knx]\nmode = 'device'\nindividual_address = '1.1.100'\nall_stop = '1/2/3'\n";
+        let doc: DocumentMut = mixed.parse().unwrap();
+        assert!(validate_knx_mode(&parse_document(&doc)).is_err());
+    }
+
+    #[test]
+    fn structured_save_refuses_duplicate_knx_role_alias() {
+        let source = "[knx]\nmode = 'device'\nrole = 'client'\n";
+        let doc: DocumentMut = source.parse().unwrap();
+        let error = render_candidate(source, &parse_document(&doc)).unwrap_err();
+        assert!(error.to_string().contains("advanced TOML editor"));
     }
 
     #[test]

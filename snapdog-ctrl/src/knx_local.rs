@@ -21,6 +21,7 @@ impl Drop for AbortOnDrop {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
+#[allow(clippy::struct_excessive_bools)] // Mirrors independent fields in the server's status API.
 pub struct DeviceStatus {
     pub online: bool,
     pub programmed: bool,
@@ -42,14 +43,13 @@ async fn request(path: &Path, mode: Option<bool>) -> Result<Bytes, StatusCode> {
         let connection = AbortOnDrop(tokio::spawn(async move {
             let _ = connection.await;
         }));
-        let (method, uri, body) = match mode {
-            Some(value) => (
+        let (method, uri, body) = mode.map_or((Method::GET, "/device-status", ""), |value| {
+            (
                 Method::PUT,
                 "/programming-mode",
                 if value { "true" } else { "false" },
-            ),
-            None => (Method::GET, "/device-status", ""),
-        };
+            )
+        });
         let req = Request::builder()
             .method(method)
             .uri(uri)
@@ -71,7 +71,7 @@ async fn request(path: &Path, mode: Option<bool>) -> Result<Bytes, StatusCode> {
             Limited::new(response.into_body(), MAX_REPLY)
                 .collect()
                 .await
-                .map(|b| b.to_bytes())
+                .map(http_body_util::Collected::to_bytes)
                 .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
         }
         .await;

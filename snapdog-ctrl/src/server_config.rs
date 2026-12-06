@@ -1935,12 +1935,14 @@ mod tests {
 
     #[test]
     fn device_mode_rejects_mixed_group_addresses() {
-        let mut config = ServerConfig::default();
-        config.knx = Some(KnxConfig {
-            role: "device".into(),
-            individual_address: Some("1.1.100".into()),
-            ..KnxConfig::default()
-        });
+        let mut config = ServerConfig {
+            knx: Some(KnxConfig {
+                role: "device".into(),
+                individual_address: Some("1.1.100".into()),
+                ..KnxConfig::default()
+            }),
+            ..ServerConfig::default()
+        };
         assert!(validate_integrations(&config).is_ok());
         config.knx.as_mut().unwrap().all_stop = Some("1/1/1".into());
         assert!(

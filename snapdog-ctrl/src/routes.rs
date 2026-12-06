@@ -604,6 +604,7 @@ mod mock_handlers {
         Json(super::ServerStatus {
             enabled,
             running: enabled,
+            status_known: true,
         })
     }
     pub async fn post_server_enable(
@@ -1601,6 +1602,7 @@ async fn put_ssh(Json(body): Json<SshConfig>) -> StatusCode {
 pub struct ServerStatus {
     pub enabled: bool,
     pub running: bool,
+    pub status_known: bool,
 }
 
 async fn get_server() -> Result<Json<ServerConfig>, StatusCode> {
@@ -1641,8 +1643,38 @@ async fn put_server(
 async fn get_server_status() -> Json<ServerStatus> {
     let config = system::get_service_config().await;
     let enabled = config.get("server").copied().unwrap_or(false);
-    let running = run_systemctl(&["is-active", "snapdog"]).await.is_ok();
-    Json(ServerStatus { enabled, running })
+    let active = tokio::process::Command::new("systemctl")
+        .args(["is-active", "snapdog.service"])
+        .output()
+        .await
+        .ok()
+        .and_then(|output| match output.status.code() {
+            Some(0 | 3) => classify_systemd_activity(&output.stdout),
+            _ => None,
+        });
+    Json(ServerStatus {
+        enabled,
+        running: active.unwrap_or(false),
+        status_known: active.is_some(),
+    })
+}
+
+fn classify_systemd_activity(output: &[u8]) -> Option<bool> {
+    match std::str::from_utf8(output).ok()?.trim() {
+        "active" | "reloading" => Some(true),
+        "inactive" | "failed" | "activating" | "deactivating" => Some(false),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn systemd_activity_does_not_confuse_unknown_with_stopped() {
+    assert_eq!(classify_systemd_activity(b"active\n"), Some(true));
+    assert_eq!(classify_systemd_activity(b"failed\n"), Some(false));
+    assert_eq!(classify_systemd_activity(b"inactive\n"), Some(false));
+    assert_eq!(classify_systemd_activity(b"unknown\n"), None);
+    assert_eq!(classify_systemd_activity(b""), None);
 }
 
 #[cfg(unix)]
@@ -1699,22 +1731,6 @@ async fn post_server_disable(
     }
     let _ = tx.send("server_changed".to_string());
     StatusCode::ACCEPTED
-}
-
-async fn run_systemctl(args: &[&str]) -> anyhow::Result<()> {
-    let output = tokio::process::Command::new("systemctl")
-        .args(args)
-        .output()
-        .await?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        anyhow::bail!(
-            "systemctl {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr)
-        )
-    }
 }
 
 // ── Settings export/import ────────────────────────────────────

@@ -3537,7 +3537,7 @@ function ServerTab() {
           <Switch checked={status.enabled} onCheckedChange={toggle} disabled={serviceBusy} aria-label={t("enable")} />
         </div>
 
-        <p className="text-xs" role="status">{statusUnavailable ? t("serviceStatusUnavailable") : t(status.running ? "serviceRunning" : "serviceStopped")}</p>
+        <p className="text-xs" role="status">{statusUnavailable || !status.status_known ? t("serviceStatusUnavailable") : t(status.running ? "serviceRunning" : "serviceStopped")}</p>
         {serviceError && <p className="text-xs text-destructive" role="alert">{t("serviceChangeFailed")} {serviceError}</p>}
         {status.enabled && currentIssues.length > 0 && (
           <div className="rounded-2xl border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive" role="alert">

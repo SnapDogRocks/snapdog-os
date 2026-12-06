@@ -308,7 +308,7 @@ export interface ServerConfig {
   system: { log_level: string; log_file: string | null; state_dir: string };
 }
 
-export interface ServerStatus { enabled: boolean; running: boolean }
+export interface ServerStatus { enabled: boolean; running: boolean; status_known: boolean }
 
 // ── API calls ─────────────────────────────────────────────────
 

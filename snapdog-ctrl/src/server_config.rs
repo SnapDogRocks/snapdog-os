@@ -419,6 +419,14 @@ pub async fn apply_and_restart(config: &ServerConfig) -> Result<()> {
     ensure_current_revision(config, source)?;
 
     let candidate = render_candidate(source, config)?;
+    // The advanced editor bypasses the structured form, but not the KNX mode
+    // boundary. The installed server remains the authoritative full validator.
+    if uses_advanced_toml(config) {
+        let doc = candidate
+            .parse::<DocumentMut>()
+            .context("advanced TOML is invalid")?;
+        validate_knx_mode(&parse_document(&doc)).context("SnapDog rejected the configuration")?;
+    }
     tokio::fs::create_dir_all(CONFIG_DIR).await?;
     durable_atomic_write(CONFIG_CANDIDATE, &candidate)
         .await
@@ -638,6 +646,17 @@ pub fn validate(config: &ServerConfig) -> Result<()> {
 }
 
 fn validate_integrations(config: &ServerConfig) -> Result<()> {
+    validate_knx_mode(config)?;
+
+    for station in &config.radio {
+        anyhow::ensure!(!station.name.is_empty(), "Radio station name required");
+        anyhow::ensure!(!station.url.is_empty(), "Radio station URL required");
+    }
+
+    Ok(())
+}
+
+fn validate_knx_mode(config: &ServerConfig) -> Result<()> {
     if let Some(knx) = &config.knx {
         anyhow::ensure!(
             ["client", "device"].contains(&knx.role.as_str()),
@@ -652,10 +671,31 @@ fn validate_integrations(config: &ServerConfig) -> Result<()> {
             );
         } else {
             anyhow::ensure!(
+                knx.url.is_none(),
+                "KNX device mode cannot use a gateway URL; remove it or select client mode"
+            );
+            anyhow::ensure!(
+                knx.persist_ets_config != Some(false),
+                "KNX device mode requires ETS persistence; remove persist_ets_config = false"
+            );
+            anyhow::ensure!(
                 knx.individual_address
                     .as_deref()
                     .is_some_and(|s| !s.trim().is_empty()),
                 "KNX device mode requires an individual address (for example 1.1.100)"
+            );
+            let ia = knx.individual_address.as_deref().unwrap_or_default();
+            let parts: Vec<_> = ia.split('.').collect();
+            anyhow::ensure!(
+                parts.len() == 3
+                    && parts.iter().enumerate().all(|(index, part)| {
+                        !part.is_empty()
+                            && part.bytes().all(|b| b.is_ascii_digit())
+                            && part
+                                .parse::<u8>()
+                                .is_ok_and(|value| index == 2 || value <= 15)
+                    }),
+                "Invalid KNX individual address; expected area.line.device (0-15.0-15.0-255)"
             );
             let global = [
                 &knx.server_online,
@@ -665,7 +705,7 @@ fn validate_integrations(config: &ServerConfig) -> Result<()> {
                 &knx.system_fault,
                 &knx.knx_time,
             ];
-            let has_value = |v: Option<&str>| v.is_some_and(|s| !s.trim().is_empty());
+            let has_value = |v: Option<&str>| v.is_some();
             let mixed = global.iter().any(|v| has_value(v.as_deref()))
                 || config
                     .zones
@@ -682,11 +722,6 @@ fn validate_integrations(config: &ServerConfig) -> Result<()> {
                 "KNX device mode uses ETS group addresses and cannot be combined with TOML group addresses. Remove the TOML group addresses and program ETS, or select client mode and configure a gateway URL."
             );
         }
-    }
-
-    for station in &config.radio {
-        anyhow::ensure!(!station.name.is_empty(), "Radio station name required");
-        anyhow::ensure!(!station.url.is_empty(), "Radio station URL required");
     }
 
     Ok(())
@@ -1966,6 +2001,35 @@ mod tests {
                 .to_string()
                 .contains("individual address")
         );
+    }
+
+    #[test]
+    fn advanced_knx_device_mode_rejects_every_incompatible_option() {
+        let base = "[knx]\nrole = 'device'\nindividual_address = '1.1.100'\n";
+        for extra in [
+            "url = 'udp://127.0.0.1:3671'\n",
+            "persist_ets_config = false\n",
+            "all_stop = ''\n",
+            "[[zone]]\nname = 'Room'\n[zone.knx]\nplay = '1/1/1'\n",
+            "[[client]]\nname = 'Speaker'\n[client.knx]\nmute = '1/1/2'\n",
+        ] {
+            let doc = format!("{base}{extra}").parse::<DocumentMut>().unwrap();
+            assert!(
+                validate_knx_mode(&parse_document(&doc)).is_err(),
+                "accepted {extra}"
+            );
+        }
+        for address in ["1.1.256", "16.1.1", "1.16.1", "1.1", " 1.1.1"] {
+            let doc = format!("[knx]\nrole = 'device'\nindividual_address = '{address}'\n")
+                .parse::<DocumentMut>()
+                .unwrap();
+            assert!(
+                validate_knx_mode(&parse_document(&doc)).is_err(),
+                "accepted {address}"
+            );
+        }
+        let doc = base.parse::<DocumentMut>().unwrap();
+        assert!(validate_knx_mode(&parse_document(&doc)).is_ok());
     }
 
     /// `SnapDog` 0.30 takes `[http].bind` as an address, an interface name or a list of them. A

@@ -20,6 +20,12 @@ controller's configuration guard to read the same state without exposing ETS
 credentials to other users. Initialization and server startup fail closed if
 these permissions are unsafe.
 
+The image build checks for KNX OS contract 1 in the packaged server binary,
+and the service checks the contract again at startup. The currently pinned
+SnapDog 0.37.2 predates this contract, so an image build must fail until a
+released server containing it is pinned. The binary marker is a compatibility
+check, not a substitute for artifact integrity verification or functional tests.
+
 If an older ETS memory file exists in the server's working directory or the
 ordinary `[system].state_dir`, startup stops with its path and migration advice.
 Stop the server, back up all copies, resolve any conflicting files, and move the

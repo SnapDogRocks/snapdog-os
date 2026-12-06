@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Refuse to package a server that predates the SnapDog OS KNX contract.
+set -eu
+
+if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+  echo "Usage: check-knx-os-contract <snapdog-binary>" >&2
+  exit 1
+fi
+if ! LC_ALL=C grep -aFq 'SNAPDOG_KNX_OS_CONTRACT_1' "$1"; then
+  echo "snapdog-server: binary does not implement KNX OS contract 1; update the pinned SnapDog release before building this image" >&2
+  exit 1
+fi

@@ -111,19 +111,22 @@ type KnxField<Key extends string = string> = {
 };
 
 const ZONE_KNX_FIELDS = [
-  { key: "play", label: "Play", dpt: "1.001", direction: "→ KNX" },
+  { key: "play", label: "Play", dpt: "1.001", direction: "← KNX" },
   { key: "play_pause", label: "Play / Pause", dpt: "1.001", direction: "← KNX" },
-  { key: "pause", label: "Pause", dpt: "1.001", direction: "→ KNX" },
-  { key: "stop", label: "Stop", dpt: "1.001", direction: "→ KNX" },
-  { key: "track_next", label: "Next Track", dpt: "1.017", direction: "→ KNX" },
-  { key: "track_previous", label: "Previous Track", dpt: "1.017", direction: "→ KNX" },
+  { key: "pause", label: "Pause", dpt: "1.001", direction: "← KNX" },
+  { key: "stop", label: "Stop", dpt: "1.001", direction: "← KNX" },
+  { key: "track_next", label: "Next Track", dpt: "1.017", direction: "← KNX" },
+  { key: "track_previous", label: "Previous Track", dpt: "1.017", direction: "← KNX" },
   { key: "track_step", label: "Track Step", dpt: "1.007", direction: "← KNX" },
   { key: "track_step_updown", label: "Track Step Up/Down", dpt: "1.008", direction: "← KNX" },
-  { key: "control_status", label: "Playback Status", dpt: "1.001", direction: "← KNX" },
-  { key: "volume", label: "Volume", dpt: "5.001", direction: "↔ KNX" },
+  { key: "track_position", label: "Track Position", dpt: "5.001", direction: "← KNX" },
+  { key: "track_seek", label: "Track Seek", dpt: "1.007", direction: "← KNX" },
+  { key: "track_seek_updown", label: "Track Seek Up/Down", dpt: "1.008", direction: "← KNX" },
+  { key: "control_status", label: "Playback Status", dpt: "1.001", direction: "→ KNX" },
+  { key: "volume", label: "Volume", dpt: "5.001", direction: "← KNX" },
   { key: "volume_status", label: "Volume Status", dpt: "5.001", direction: "→ KNX" },
   { key: "volume_dim", label: "Volume Dim", dpt: "3.007", direction: "← KNX" },
-  { key: "mute", label: "Mute", dpt: "1.001", direction: "↔ KNX" },
+  { key: "mute", label: "Mute", dpt: "1.001", direction: "← KNX" },
   { key: "mute_status", label: "Mute Status", dpt: "1.001", direction: "→ KNX" },
   { key: "mute_toggle", label: "Mute Toggle", dpt: "1.001", direction: "← KNX" },
   { key: "track_title_status", label: "Track Title", dpt: "16.001", direction: "→ KNX" },
@@ -156,10 +159,10 @@ const ZONE_KNX_FIELDS = [
 ] as const satisfies readonly KnxField<ZoneKnxKey>[];
 
 const CLIENT_KNX_FIELDS = [
-  { key: "volume", label: "Volume", dpt: "5.001", direction: "↔ KNX" },
+  { key: "volume", label: "Volume", dpt: "5.001", direction: "← KNX" },
   { key: "volume_status", label: "Volume Status", dpt: "5.001", direction: "→ KNX" },
   { key: "volume_dim", label: "Volume Dim", dpt: "3.007", direction: "← KNX" },
-  { key: "mute", label: "Mute", dpt: "1.001", direction: "↔ KNX" },
+  { key: "mute", label: "Mute", dpt: "1.001", direction: "← KNX" },
   { key: "mute_status", label: "Mute Status", dpt: "1.001", direction: "→ KNX" },
   { key: "mute_toggle", label: "Mute Toggle", dpt: "1.001", direction: "← KNX" },
   { key: "latency", label: "Latency", dpt: "7.005", direction: "← KNX" },
@@ -168,6 +171,15 @@ const CLIENT_KNX_FIELDS = [
   { key: "zone_status", label: "Zone Status", dpt: "5.010", direction: "→ KNX" },
   { key: "connected_status", label: "Connected Status", dpt: "1.001", direction: "→ KNX" },
 ] as const satisfies readonly KnxField<ClientKnxKey>[];
+
+const GLOBAL_KNX_FIELDS = [
+  { key: "server_online", label: "Server Online", dpt: "1.001", direction: "→ KNX" },
+  { key: "all_stop", label: "All Stop", dpt: "1.001", direction: "← KNX" },
+  { key: "all_mute", label: "All Mute", dpt: "1.001", direction: "← KNX" },
+  { key: "all_mute_status", label: "All Mute Status", dpt: "1.001", direction: "→ KNX" },
+  { key: "system_fault", label: "System Fault", dpt: "1.001", direction: "→ KNX" },
+  { key: "knx_time", label: "Time", dpt: "10.001", direction: "← KNX" },
+] as const satisfies readonly KnxField<Extract<keyof NonNullable<ServerConfig["knx"]>, string>>[];
 
 function isValidKnxGroupAddress(value: string | null | undefined) {
   const trimmed = value?.trim() ?? "";
@@ -201,6 +213,17 @@ function collectServerValidationErrors(config: ServerConfig, t: ServerTranslator
   if (config.knx?.role === "client" && !(config.knx.url ?? "").trim()) {
     errors.push(t("knxGatewayRequired"));
   }
+  if (config.knx?.role === "device") {
+    const address = config.knx.individual_address?.trim() ?? "";
+    const parts = address.split(".");
+    if (parts.length !== 3 || !parts.every((part, i) => /^\d+$/.test(part) && Number(part) <= (i === 2 ? 255 : 15))) {
+      errors.push(t("knxIndividualInvalid"));
+    }
+    const mixed = GLOBAL_KNX_FIELDS.some((field) => !!config.knx?.[field.key]?.trim()) ||
+      config.zones.some((zone) => getConfiguredKnxCount(zone.knx) > 0) ||
+      config.clients.some((client) => getConfiguredKnxCount(client.knx) > 0);
+    if (mixed) errors.push(t("knxMixedConfiguration"));
+  }
 
   const addKnxErrors = (
     target: string,
@@ -217,6 +240,7 @@ function collectServerValidationErrors(config: ServerConfig, t: ServerTranslator
     }
   };
 
+  addKnxErrors(t("knx"), GLOBAL_KNX_FIELDS, config.knx);
   for (const [index, zone] of config.zones.entries()) {
     addKnxErrors(zone.name || `${t("zone")} ${index + 1}`, ZONE_KNX_FIELDS, zone.knx);
   }
@@ -4125,6 +4149,15 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
                 </Field>
               )}
             </div>
+
+            {config.knx.role === "device" && <p className="text-xs text-muted-foreground">{t("knxDeviceAddressesHint")}</p>}
+            <KnxObjectSection
+              title={t("knxGlobalObjects")}
+              configured={GLOBAL_KNX_FIELDS.filter((field) => !!config.knx?.[field.key]?.trim()).length}
+              total={GLOBAL_KNX_FIELDS.length}
+            >
+              <KnxAddressGrid fields={GLOBAL_KNX_FIELDS} values={config.knx} onChange={(key, value) => updateKnx(key, value)} />
+            </KnxObjectSection>
 
             <div className="space-y-2">
               <span className="text-xs font-medium text-muted-foreground">{t("knxZoneObjects")}</span>

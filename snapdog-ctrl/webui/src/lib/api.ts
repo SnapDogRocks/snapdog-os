@@ -223,6 +223,9 @@ export interface ZoneKnxGos {
   track_previous?: string | null;
   track_step?: string | null;
   track_step_updown?: string | null;
+  track_position?: string | null;
+  track_seek?: string | null;
+  track_seek_updown?: string | null;
   control_status?: string | null;
   volume?: string | null;
   volume_status?: string | null;

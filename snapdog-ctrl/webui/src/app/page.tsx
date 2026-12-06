@@ -4135,6 +4135,7 @@ function KnxEffectiveConfigurationPanel() {
       {unavailable && <p className="text-destructive" role="status">{t("knxEffectiveUnavailable")}</p>}
       {effective && <>
         <p className="font-medium">{t("knxEffectiveTitle")}</p>
+        <p>{t(effective.source === "ets" ? "knxSourceEts" : "knxSourceBootstrap")}</p>
         <p>{t("knxEffectiveAudio", { rate: effective.sample_rate, bits: effective.bit_depth, port: effective.http_port })}</p>
         <a href={`${effective.tls_enabled ? "https" : "http"}://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:${effective.http_port}`} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-4 hover:underline">{t("openWebui")} ↗</a>
         <ul className="space-y-1">

@@ -294,6 +294,8 @@
     "stagedTitle": "Update klaar om te activeren"
   },
   "server": {
+    "knxSourceEts": "Actieve toepassingsinstellingen: ETS.",
+    "knxSourceBootstrap": "Actieve toepassingsinstellingen: opstart-TOML of standaardwaarden.",
     "knxBootstrapNotice": "Deze formulieren wijzigen de opstart-TOML. Na ETS-programmering en herstart levert ETS de toepassingsinstellingen. Hieronder staat de geladen configuratie; nieuwe downloads kunnen een herstart vereisen.",
     "knxEffectiveTitle": "Geladen configuratie",
     "knxEffectiveUnavailable": "De geladen configuratie is niet beschikbaar.",

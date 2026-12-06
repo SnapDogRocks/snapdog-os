@@ -294,6 +294,8 @@
     "stagedTitle": "Update ready to activate"
   },
   "server": {
+    "knxSourceEts": "Active application settings: ETS.",
+    "knxSourceBootstrap": "Active application settings: bootstrap TOML or defaults.",
     "knxBootstrapNotice": "These forms edit bootstrap TOML. After ETS programming and restart, ETS supplies the application settings. The values below are what the running server loaded; pending downloads may need a restart.",
     "knxEffectiveTitle": "Loaded configuration",
     "knxEffectiveUnavailable": "Loaded configuration is unavailable.",

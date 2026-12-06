@@ -294,6 +294,8 @@
     "stagedTitle": "Aggiornamento pronto per l'attivazione"
   },
   "server": {
+    "knxSourceEts": "Impostazioni applicative attive: ETS.",
+    "knxSourceBootstrap": "Impostazioni applicative attive: TOML di avvio o valori predefiniti.",
     "knxBootstrapNotice": "Questi moduli modificano il TOML di avvio. Dopo la programmazione ETS e il riavvio, ETS fornisce le impostazioni dell’applicazione. I valori sotto sono quelli caricati; i nuovi download possono richiedere un riavvio.",
     "knxEffectiveTitle": "Configurazione caricata",
     "knxEffectiveUnavailable": "La configurazione caricata non è disponibile.",

@@ -310,6 +310,7 @@ export interface ServerConfig {
 
 export interface ServerStatus { enabled: boolean; running: boolean; status_known: boolean }
 export interface KnxEffectiveConfiguration {
+  source: "bootstrap" | "ets";
   http_port: number;
   tls_enabled: boolean;
   sample_rate: number;

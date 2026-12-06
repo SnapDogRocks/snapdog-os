@@ -294,6 +294,8 @@
     "stagedTitle": "Actualización lista para activar"
   },
   "server": {
+    "knxSourceEts": "Ajustes activos de la aplicación: ETS.",
+    "knxSourceBootstrap": "Ajustes activos de la aplicación: TOML de arranque o valores predeterminados.",
     "knxBootstrapNotice": "Estos formularios editan el TOML de arranque. Tras programar con ETS y reiniciar, ETS proporciona los ajustes de la aplicación. Abajo se muestra la configuración cargada; las nuevas descargas pueden requerir un reinicio.",
     "knxEffectiveTitle": "Configuración cargada",
     "knxEffectiveUnavailable": "La configuración cargada no está disponible.",

@@ -223,6 +223,9 @@ export interface ZoneKnxGos {
   track_previous?: string | null;
   track_step?: string | null;
   track_step_updown?: string | null;
+  track_position?: string | null;
+  track_seek?: string | null;
+  track_seek_updown?: string | null;
   control_status?: string | null;
   volume?: string | null;
   volume_status?: string | null;
@@ -273,6 +276,16 @@ export interface ClientKnxGos {
   connected_status?: string | null;
 }
 
+export interface KnxDeviceStatus {
+  online: boolean;
+  programmed: boolean;
+  configured: boolean;
+  programming_mode: boolean;
+  individual_address: string;
+  group_addresses: number;
+  associations: number;
+}
+
 export interface ServerConfig {
   revision: string;
   raw_toml: string;
@@ -288,14 +301,26 @@ export interface ServerConfig {
   spotify: { name: string; bitrate: number } | null;
   airplay: { password: string | null; mode: string; bind: string[] } | null;
   mqtt: { broker: string; client_id: string; username: string | null; password: string | null; base_topic: string } | null;
-  knx: { role: "client" | "device"; url: string | null; individual_address: string | null; persist_ets_config: boolean | null; restart_after_ets: boolean | null; start_prog_mode: boolean; server_online: string | null; all_stop: string | null; all_mute: string | null; all_mute_status: string | null; system_fault: string | null; knx_time: string | null; heartbeat_minutes: number; sync_system_clock: boolean } | null;
+  knx: { role: "client" | "device"; url: string | null; bind: string | null; individual_address: string | null; persist_ets_config: boolean | null; restart_after_ets: boolean | null; start_prog_mode: boolean; server_online: string | null; all_stop: string | null; all_mute: string | null; all_mute_status: string | null; system_fault: string | null; knx_time: string | null; heartbeat_minutes: number; sync_system_clock: boolean } | null;
   zones: { source_index: number | null; name: string; icon: string; sink: string | null; airplay_name: string | null; spotify_name: string | null; group_volume_mode: string | null; knx: ZoneKnxGos | null }[];
   clients: { source_index: number | null; name: string; mac: string; zone: string; icon: string; max_volume: number; default_volume: number; default_latency: number; knx: ClientKnxGos | null }[];
   radio: { source_index: number | null; name: string; url: string; cover: string | null }[];
   system: { log_level: string; log_file: string | null; state_dir: string };
 }
 
-export interface ServerStatus { enabled: boolean; running: boolean }
+export interface ServerStatus { enabled: boolean; running: boolean; status_known: boolean }
+export interface KnxEffectiveConfiguration {
+  source: "bootstrap" | "ets";
+  mqtt_password_ignored: boolean;
+  mqtt_configuration_invalid: boolean;
+  http_port: number;
+  tls_enabled: boolean;
+  sample_rate: number;
+  bit_depth: number;
+  zones: { name: string; default_volume: number | null; max_volume: number; seek_interval_secs: number; airplay: boolean; spotify: boolean }[];
+  clients: { name: string; zone_index: number; default_volume: number; max_volume: number; default_latency: number }[];
+  radio_names: string[];
+}
 
 // ── API calls ─────────────────────────────────────────────────
 
@@ -389,6 +414,9 @@ export const api = {
   getServer: () => request<ServerConfig>("/api/server"),
   setServer: (config: ServerConfig) => request<void>("/api/server", { method: "PUT", body: JSON.stringify(config) }),
   getServerStatus: () => request<ServerStatus>("/api/server/status"),
+  getKnxDeviceStatus: () => request<KnxDeviceStatus>("/api/server/knx-status"),
+  getKnxEffectiveConfiguration: () => request<KnxEffectiveConfiguration>("/api/server/knx-effective-configuration"),
+  setKnxProgrammingMode: (enabled: boolean) => request<boolean>("/api/server/knx-programming-mode", { method: "PUT", body: JSON.stringify(enabled) }),
   enableServer: () => request<void>("/api/server/enable", { method: "POST" }),
   disableServer: () => request<void>("/api/server/disable", { method: "POST" }),
 

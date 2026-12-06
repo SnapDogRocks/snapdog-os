@@ -101,6 +101,15 @@ pub fn api() -> Router {
         // Server
         .route("/server", get(get_server).put(put_server))
         .route("/server/status", get(get_server_status))
+        .route("/server/knx-status", get(get_knx_device_status))
+        .route(
+            "/server/knx-effective-configuration",
+            get(get_knx_effective_configuration),
+        )
+        .route(
+            "/server/knx-programming-mode",
+            put(put_knx_programming_mode),
+        )
         .route("/server/enable", post(post_server_enable))
         .route("/server/disable", post(post_server_disable))
         // Settings export/import
@@ -599,6 +608,7 @@ mod mock_handlers {
         Json(super::ServerStatus {
             enabled,
             running: enabled,
+            status_known: true,
         })
     }
     pub async fn post_server_enable(
@@ -1596,6 +1606,7 @@ async fn put_ssh(Json(body): Json<SshConfig>) -> StatusCode {
 pub struct ServerStatus {
     pub enabled: bool,
     pub running: bool,
+    pub status_known: bool,
 }
 
 async fn get_server() -> Result<Json<ServerConfig>, StatusCode> {
@@ -1636,8 +1647,153 @@ async fn put_server(
 async fn get_server_status() -> Json<ServerStatus> {
     let config = system::get_service_config().await;
     let enabled = config.get("server").copied().unwrap_or(false);
-    let running = run_systemctl(&["is-active", "snapdog"]).await.is_ok();
-    Json(ServerStatus { enabled, running })
+    let active = tokio::process::Command::new("systemctl")
+        .args(["is-active", "snapdog.service"])
+        .output()
+        .await
+        .ok()
+        .and_then(|output| match output.status.code() {
+            Some(0 | 3) => classify_systemd_activity(&output.stdout),
+            _ => None,
+        });
+    Json(ServerStatus {
+        enabled,
+        running: active.unwrap_or(false),
+        status_known: active.is_some(),
+    })
+}
+
+fn classify_systemd_activity(output: &[u8]) -> Option<bool> {
+    match std::str::from_utf8(output).ok()?.trim() {
+        "active" | "reloading" => Some(true),
+        "inactive" | "failed" | "activating" | "deactivating" => Some(false),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn systemd_activity_does_not_confuse_unknown_with_stopped() {
+    assert_eq!(classify_systemd_activity(b"active\n"), Some(true));
+    assert_eq!(classify_systemd_activity(b"failed\n"), Some(false));
+    assert_eq!(classify_systemd_activity(b"inactive\n"), Some(false));
+    assert_eq!(classify_systemd_activity(b"unknown\n"), None);
+    assert_eq!(classify_systemd_activity(b""), None);
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn server_http_api_rejects_mixed_knx_configuration_before_activation() {
+    use axum::{body::Body, http::Request, routing::put};
+    use tower::ServiceExt;
+
+    let (tx, _) = tokio::sync::broadcast::channel(1);
+    let app = axum::Router::new()
+        .route("/server", put(put_server))
+        .layer(Extension(crate::ws::WsSender(tx)));
+    let device = server_config::KnxConfig {
+        role: "device".into(),
+        individual_address: Some("1.1.100".into()),
+        ..Default::default()
+    };
+    let mut cases = Vec::new();
+    for address in ["", "1/2/3"] {
+        let mut global = device.clone();
+        global.all_stop = Some(address.into());
+        cases.push(ServerConfig {
+            knx: Some(global),
+            ..Default::default()
+        });
+        cases.push(ServerConfig {
+            knx: Some(device.clone()),
+            zones: vec![server_config::ZoneConfig {
+                source_index: None,
+                name: "Living".into(),
+                icon: "speaker".into(),
+                sink: None,
+                airplay_name: None,
+                spotify_name: None,
+                group_volume_mode: None,
+                knx: Some(server_config::KnxGroupObjects {
+                    play: Some(address.into()),
+                    ..Default::default()
+                }),
+            }],
+            ..Default::default()
+        });
+        cases.push(ServerConfig {
+            knx: Some(device.clone()),
+            clients: vec![server_config::ClientEntry {
+                source_index: None,
+                name: "Speaker".into(),
+                mac: "aa:bb:cc:dd:ee:ff".into(),
+                zone: "Living".into(),
+                icon: "speaker".into(),
+                max_volume: 100,
+                default_volume: 50,
+                default_latency: 0,
+                knx: Some(server_config::ClientKnxGOs {
+                    mute: Some(address.into()),
+                    ..Default::default()
+                }),
+            }],
+            ..Default::default()
+        });
+    }
+    for config in cases {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/server")
+                    .header("content-type", "application/json")
+                    .body(Body::from(serde_json::to_vec(&config).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let message = std::str::from_utf8(&body).unwrap();
+        assert!(message.contains("cannot be combined"), "{message}");
+        assert!(message.contains("ETS"), "{message}");
+    }
+}
+
+#[cfg(unix)]
+async fn get_knx_device_status() -> Result<Json<crate::knx_local::DeviceStatus>, StatusCode> {
+    crate::knx_local::status().await.map(Json)
+}
+
+#[cfg(not(unix))]
+async fn get_knx_device_status() -> StatusCode {
+    StatusCode::SERVICE_UNAVAILABLE
+}
+
+#[cfg(unix)]
+async fn get_knx_effective_configuration()
+-> Result<Json<crate::knx_local::EffectiveConfiguration>, StatusCode> {
+    crate::knx_local::effective_configuration().await.map(Json)
+}
+
+#[cfg(not(unix))]
+async fn get_knx_effective_configuration() -> StatusCode {
+    StatusCode::SERVICE_UNAVAILABLE
+}
+
+#[cfg(unix)]
+async fn put_knx_programming_mode(Json(enabled): Json<bool>) -> Result<Json<bool>, StatusCode> {
+    crate::knx_local::set_programming_mode(enabled)
+        .await
+        .map(Json)
+}
+
+#[cfg(not(unix))]
+async fn put_knx_programming_mode(Json(_enabled): Json<bool>) -> StatusCode {
+    StatusCode::SERVICE_UNAVAILABLE
 }
 
 async fn post_server_enable(
@@ -1672,22 +1828,6 @@ async fn post_server_disable(
     }
     let _ = tx.send("server_changed".to_string());
     StatusCode::ACCEPTED
-}
-
-async fn run_systemctl(args: &[&str]) -> anyhow::Result<()> {
-    let output = tokio::process::Command::new("systemctl")
-        .args(args)
-        .output()
-        .await?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        anyhow::bail!(
-            "systemctl {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr)
-        )
-    }
 }
 
 // ── Settings export/import ────────────────────────────────────

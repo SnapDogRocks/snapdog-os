@@ -21,6 +21,8 @@ import {
   type SshConfig,
   type ServerConfig,
   type ServerStatus,
+  type KnxDeviceStatus,
+  type KnxEffectiveConfiguration,
   type TuningConfig,
   type UpdateCheck,
   type UpdatePhase,
@@ -29,6 +31,7 @@ import {
 import { useI18n } from "@/i18n/provider";
 import { locales, type Locale } from "@/i18n/config";
 import { useWebSocket } from "@/hooks/useWebSocket";
+import { compactKnxValues, getConfiguredKnxCount, hasMixedKnxGroupAddresses } from "@/lib/knx-addresses";
 
 type Tab = "dashboard" | "network" | "audio" | "client" | "server" | "ssh" | "update" | "system";
 
@@ -111,19 +114,22 @@ type KnxField<Key extends string = string> = {
 };
 
 const ZONE_KNX_FIELDS = [
-  { key: "play", label: "Play", dpt: "1.001", direction: "→ KNX" },
+  { key: "play", label: "Play", dpt: "1.001", direction: "← KNX" },
   { key: "play_pause", label: "Play / Pause", dpt: "1.001", direction: "← KNX" },
-  { key: "pause", label: "Pause", dpt: "1.001", direction: "→ KNX" },
-  { key: "stop", label: "Stop", dpt: "1.001", direction: "→ KNX" },
-  { key: "track_next", label: "Next Track", dpt: "1.017", direction: "→ KNX" },
-  { key: "track_previous", label: "Previous Track", dpt: "1.017", direction: "→ KNX" },
+  { key: "pause", label: "Pause", dpt: "1.001", direction: "← KNX" },
+  { key: "stop", label: "Stop", dpt: "1.001", direction: "← KNX" },
+  { key: "track_next", label: "Next Track", dpt: "1.017", direction: "← KNX" },
+  { key: "track_previous", label: "Previous Track", dpt: "1.017", direction: "← KNX" },
   { key: "track_step", label: "Track Step", dpt: "1.007", direction: "← KNX" },
   { key: "track_step_updown", label: "Track Step Up/Down", dpt: "1.008", direction: "← KNX" },
-  { key: "control_status", label: "Playback Status", dpt: "1.001", direction: "← KNX" },
-  { key: "volume", label: "Volume", dpt: "5.001", direction: "↔ KNX" },
+  { key: "track_position", label: "Track Position", dpt: "5.001", direction: "← KNX" },
+  { key: "track_seek", label: "Track Seek", dpt: "1.007", direction: "← KNX" },
+  { key: "track_seek_updown", label: "Track Seek Up/Down", dpt: "1.008", direction: "← KNX" },
+  { key: "control_status", label: "Playback Status", dpt: "1.001", direction: "→ KNX" },
+  { key: "volume", label: "Volume", dpt: "5.001", direction: "← KNX" },
   { key: "volume_status", label: "Volume Status", dpt: "5.001", direction: "→ KNX" },
   { key: "volume_dim", label: "Volume Dim", dpt: "3.007", direction: "← KNX" },
-  { key: "mute", label: "Mute", dpt: "1.001", direction: "↔ KNX" },
+  { key: "mute", label: "Mute", dpt: "1.001", direction: "← KNX" },
   { key: "mute_status", label: "Mute Status", dpt: "1.001", direction: "→ KNX" },
   { key: "mute_toggle", label: "Mute Toggle", dpt: "1.001", direction: "← KNX" },
   { key: "track_title_status", label: "Track Title", dpt: "16.001", direction: "→ KNX" },
@@ -156,10 +162,10 @@ const ZONE_KNX_FIELDS = [
 ] as const satisfies readonly KnxField<ZoneKnxKey>[];
 
 const CLIENT_KNX_FIELDS = [
-  { key: "volume", label: "Volume", dpt: "5.001", direction: "↔ KNX" },
+  { key: "volume", label: "Volume", dpt: "5.001", direction: "← KNX" },
   { key: "volume_status", label: "Volume Status", dpt: "5.001", direction: "→ KNX" },
   { key: "volume_dim", label: "Volume Dim", dpt: "3.007", direction: "← KNX" },
-  { key: "mute", label: "Mute", dpt: "1.001", direction: "↔ KNX" },
+  { key: "mute", label: "Mute", dpt: "1.001", direction: "← KNX" },
   { key: "mute_status", label: "Mute Status", dpt: "1.001", direction: "→ KNX" },
   { key: "mute_toggle", label: "Mute Toggle", dpt: "1.001", direction: "← KNX" },
   { key: "latency", label: "Latency", dpt: "7.005", direction: "← KNX" },
@@ -168,6 +174,15 @@ const CLIENT_KNX_FIELDS = [
   { key: "zone_status", label: "Zone Status", dpt: "5.010", direction: "→ KNX" },
   { key: "connected_status", label: "Connected Status", dpt: "1.001", direction: "→ KNX" },
 ] as const satisfies readonly KnxField<ClientKnxKey>[];
+
+const GLOBAL_KNX_FIELDS = [
+  { key: "server_online", label: "Server Online", dpt: "1.001", direction: "→ KNX" },
+  { key: "all_stop", label: "All Stop", dpt: "1.001", direction: "← KNX" },
+  { key: "all_mute", label: "All Mute", dpt: "1.001", direction: "← KNX" },
+  { key: "all_mute_status", label: "All Mute Status", dpt: "1.001", direction: "→ KNX" },
+  { key: "system_fault", label: "System Fault", dpt: "1.001", direction: "→ KNX" },
+  { key: "knx_time", label: "Time", dpt: "10.001", direction: "← KNX" },
+] as const satisfies readonly KnxField<Extract<keyof NonNullable<ServerConfig["knx"]>, string>>[];
 
 function isValidKnxGroupAddress(value: string | null | undefined) {
   const trimmed = value?.trim() ?? "";
@@ -187,19 +202,23 @@ function normalizeKnxValue(value: string) {
   return trimmed === "" ? null : trimmed;
 }
 
-function compactKnxValues<T extends object>(values: T) {
-  const entries = Object.entries(values as Record<string, string | null | undefined>)
-    .map(([key, value]) => [key, typeof value === "string" ? value.trim() : ""] as const)
-    .filter(([, value]) => value !== "");
-  return entries.length > 0 ? Object.fromEntries(entries) as T : null;
-}
-
 type ServerTranslator = (key: string, values?: Record<string, string | number>) => string;
 
 function collectServerValidationErrors(config: ServerConfig, t: ServerTranslator) {
   const errors: string[] = [];
   if (config.knx?.role === "client" && !(config.knx.url ?? "").trim()) {
     errors.push(t("knxGatewayRequired"));
+  }
+  if (config.knx?.role === "device") {
+    if (config.knx.url !== null) errors.push(t("knxDeviceGatewayConflict"));
+    if (config.knx.persist_ets_config === false) errors.push(t("knxDevicePersistenceRequired"));
+    const address = config.knx.individual_address?.trim() ?? "";
+    const parts = address.split(".");
+    if (parts.length !== 3 || !parts.every((part, i) => /^\d+$/.test(part) && Number(part) <= (i === 2 ? 255 : 15))) {
+      errors.push(t("knxIndividualInvalid"));
+    }
+    const mixed = hasMixedKnxGroupAddresses(config.knx, GLOBAL_KNX_FIELDS.map((field) => field.key), config.zones, config.clients);
+    if (mixed) errors.push(t("knxMixedConfiguration"));
   }
 
   const addKnxErrors = (
@@ -217,6 +236,7 @@ function collectServerValidationErrors(config: ServerConfig, t: ServerTranslator
     }
   };
 
+  addKnxErrors(t("knx"), GLOBAL_KNX_FIELDS, config.knx);
   for (const [index, zone] of config.zones.entries()) {
     addKnxErrors(zone.name || `${t("zone")} ${index + 1}`, ZONE_KNX_FIELDS, zone.knx);
   }
@@ -3383,6 +3403,10 @@ function ServerTab() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [serviceBusy, setServiceBusy] = useState(false);
+  const [serviceError, setServiceError] = useState<string | null>(null);
+  const [statusUnavailable, setStatusUnavailable] = useState(false);
+  const statusRequestId = useRef(0);
   const cardId = useId();
 
   const load = useCallback(async () => {
@@ -3400,6 +3424,19 @@ function ServerTab() {
       setLoadError(error instanceof Error ? error.message : t("loadFailed"));
     }
   }, [t]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setInterval(() => {
+      const id = ++statusRequestId.current;
+      void api.getServerStatus().then((next) => {
+        if (active && id === statusRequestId.current) { setStatus(next); setStatusUnavailable(false); }
+      }).catch(() => {
+        if (active && id === statusRequestId.current) setStatusUnavailable(true);
+      });
+    }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   useEffect(() => {
     void Promise.all([api.getServerStatus(), api.getServer()])
@@ -3420,11 +3457,23 @@ function ServerTab() {
   }, [load]));
 
   const toggle = async (enabled: boolean) => {
-    const prev = status;
-    setStatus((s) => s ? { ...s, enabled, running: enabled } : { enabled, running: enabled });
+    if (serviceBusy) return;
+    setServiceBusy(true);
+    setServiceError(null);
     try {
       if (enabled) { await api.enableServer(); } else { await api.disableServer(); }
-    } catch { setStatus(prev); }
+    } catch (error) {
+      setServiceError(error instanceof Error ? error.message : t("serviceChangeFailed"));
+    } finally {
+      const id = ++statusRequestId.current;
+      try {
+        const next = await api.getServerStatus();
+        if (id === statusRequestId.current) { setStatus(next); setStatusUnavailable(false); }
+      } catch {
+        if (id === statusRequestId.current) setStatusUnavailable(true);
+      }
+      setServiceBusy(false);
+    }
   };
 
   const save = async () => {
@@ -3468,6 +3517,7 @@ function ServerTab() {
   }
 
   if (!status || !config) return <Skeleton className="h-40 w-full" />;
+  const currentIssues = config.raw_toml_changed ? [] : collectServerValidationErrors(config, t);
 
   return (
     <Card title={t("title")} id={cardId}>
@@ -3477,10 +3527,19 @@ function ServerTab() {
             <span className="text-sm">{t("enable")}</span>
             <p className="text-xs text-muted-foreground">{t("enableDescription")}</p>
           </div>
-          <Switch checked={status.enabled} onCheckedChange={toggle} aria-label={t("enable")} />
+          <Switch checked={status.enabled} onCheckedChange={toggle} disabled={serviceBusy} aria-label={t("enable")} />
         </div>
 
-        {status.enabled && (
+        <p className="text-xs" role="status">{statusUnavailable || !status.status_known ? t("serviceStatusUnavailable") : t(status.running ? "serviceRunning" : "serviceStopped")}</p>
+        {serviceError && <p className="text-xs text-destructive" role="alert">{t("serviceChangeFailed")} {serviceError}</p>}
+        {status.enabled && currentIssues.length > 0 && (
+          <div className="rounded-2xl border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive" role="alert">
+            <p className="font-medium">{t("validationFailed")}</p>
+            <ul className="mt-1 space-y-0.5">{currentIssues.slice(0, 6).map((error) => <li key={error}>{error}</li>)}</ul>
+          </div>
+        )}
+
+        {status.enabled && config.knx?.role !== "device" && (
           <a
             href={`${config.http.tls_cert && config.http.tls_key ? "https" : "http"}://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:${config.http.port}`}
             target="_blank"
@@ -3490,6 +3549,8 @@ function ServerTab() {
             {t("openWebui")} ↗
           </a>
         )}
+
+        {status.enabled && config.knx?.role === "device" && <KnxEffectiveConfigurationPanel />}
 
         {status.enabled && (
           <Field label={t("deviceName")} htmlFor={`${cardId}-name`}>
@@ -3904,15 +3965,10 @@ function ServerZonesSubTab({ config, setConfig }: { config: ServerConfig; setCon
   );
 }
 
-function getConfiguredKnxCount(values: object | null) {
-  if (!values) return 0;
-  return Object.values(values as Record<string, string | null | undefined>).filter((value) => typeof value === "string" && value.trim() !== "").length;
-}
-
-function KnxAddressInput({ field, value, onChange }: { field: KnxField; value: string; onChange: (value: string | null) => void }) {
+function KnxAddressInput({ field, value, onChange }: { field: KnxField; value: string | null | undefined; onChange: (value: string | null) => void }) {
   const t = useTranslations("server");
   const id = useId();
-  const invalid = !isValidKnxGroupAddress(value);
+  const invalid = value != null && !isValidKnxGroupAddress(value);
 
   return (
     <div className="rounded-2xl bg-background/70 p-2.5 ring-1 ring-border/60">
@@ -3929,11 +3985,12 @@ function KnxAddressInput({ field, value, onChange }: { field: KnxField; value: s
         id={id}
         className="h-8 rounded-2xl font-mono text-xs"
         placeholder="1/2/3"
-        value={value}
+        value={value ?? ""}
         onChange={(event) => onChange(normalizeKnxValue(event.target.value))}
         aria-invalid={invalid}
         aria-describedby={invalid ? `${id}-error` : undefined}
       />
+      {value != null && value.trim() === "" && <Button type="button" variant="outline" size="xs" onClick={() => onChange(null)}>{t("knxRemoveEmptyAddress")}</Button>}
       {invalid && (
         <p id={`${id}-error`} className="mt-1 text-[11px] text-destructive" role="alert">
           {t("knxInvalidGa")}
@@ -3952,7 +4009,7 @@ function KnxAddressGrid({ fields, values, onChange }: { fields: readonly KnxFiel
         <KnxAddressInput
           key={field.key}
           field={field}
-          value={valueBag[field.key] ?? ""}
+          value={valueBag[field.key]}
           onChange={(value) => onChange(field.key, value)}
         />
       ))}
@@ -3991,6 +4048,96 @@ function KnxObjectSection({
   );
 }
 
+function KnxDeviceStatusPanel() {
+  const t = useTranslations("server");
+  const [status, setStatus] = useState<KnxDeviceStatus | null>(null);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const requestId = useRef(0);
+  const refresh = useCallback(async () => {
+    const id = ++requestId.current;
+    try { const value = await api.getKnxDeviceStatus(); if (id === requestId.current) { setStatus(value); setError(false); } }
+    catch { if (id === requestId.current) { setStatus(null); setError(true); } }
+  }, []);
+  useEffect(() => {
+    let active = true;
+    const id = ++requestId.current;
+    void api.getKnxDeviceStatus().then((value) => {
+      if (active && id === requestId.current) { setStatus(value); setError(false); }
+    }).catch(() => {
+      if (active && id === requestId.current) { setStatus(null); setError(true); }
+    });
+    return () => { active = false; };
+  }, []);
+  const change = async () => {
+    if (!status || busy) return;
+    setBusy(true);
+    try { await api.setKnxProgrammingMode(!status.programming_mode); await refresh(); }
+    catch { setStatus(null); setError(true); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-2 rounded-xl border border-border p-3 text-xs" role="status" aria-live="polite">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium">{t("knxLiveStatus")}</span>
+        <Button type="button" variant="outline" size="xs" disabled={busy} onClick={() => { void refresh(); }}>{t("knxRefresh")}</Button>
+      </div>
+      {error && <p className="text-destructive">{t("knxStatusUnavailable")}</p>}
+      {status && <>
+        <p>{t(status.online ? "knxTransportOnline" : "knxTransportOffline")}</p>
+        <p>{t(status.programmed ? "knxProgrammed" : "knxNotProgrammed")}</p>
+        <p>{t(status.configured ? "knxTablesReady" : "knxTablesNotReady")}</p>
+        <p>{t(status.programming_mode ? "knxProgrammingActive" : "knxProgrammingInactive")}</p>
+        <p>{t("knxLiveAddress", { address: status.individual_address, groups: status.group_addresses, associations: status.associations })}</p>
+        <p>{t("knxPersistenceNotice")}</p>
+        <Button type="button" variant="outline" size="xs" disabled={busy || !status.online} onClick={() => { void change(); }}>
+          {t(status.programming_mode ? "knxDisableProgramming" : "knxEnableProgramming")}
+        </Button>
+      </>}
+    </div>
+  );
+}
+
+function KnxEffectiveConfigurationPanel() {
+  const t = useTranslations("server");
+  const [effective, setEffective] = useState<KnxEffectiveConfiguration | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let serial = 0;
+    const refresh = () => {
+      const current = ++serial;
+      void api.getKnxEffectiveConfiguration().then((value) => {
+        if (active && current === serial) { setEffective(value); setUnavailable(false); }
+      }).catch(() => {
+        if (active && current === serial) { setEffective(null); setUnavailable(true); }
+      });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+  return (
+    <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
+      <p>{t("knxBootstrapNotice")}</p>
+      {unavailable && <p className="text-destructive" role="status">{t("knxEffectiveUnavailable")}</p>}
+      {effective && <>
+        <p className="font-medium">{t("knxEffectiveTitle")}</p>
+        <p>{t(effective.source === "ets" ? "knxSourceEts" : "knxSourceBootstrap")}</p>
+        {effective.mqtt_password_ignored && <p className="text-destructive" role="alert">{t("knxMqttPasswordIgnored")}</p>}
+        {effective.mqtt_configuration_invalid && <p className="text-destructive" role="alert">{t("knxMqttConfigurationInvalid")}</p>}
+        <p>{t("knxEffectiveAudio", { rate: effective.sample_rate, bits: effective.bit_depth, port: effective.http_port })}</p>
+        <a href={`${effective.tls_enabled ? "https" : "http"}://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:${effective.http_port}`} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-4 hover:underline">{t("openWebui")} ↗</a>
+        <ul className="space-y-1">
+          {effective.zones.map((zone, index) => <li key={`${zone.name}-${index}`}>{t("knxEffectiveZone", { name: zone.name, max: zone.max_volume, volume: zone.default_volume ?? t("knxLastVolume"), seek: zone.seek_interval_secs, airplay: t(zone.airplay ? "knxEnabled" : "knxDisabled"), spotify: t(zone.spotify ? "knxEnabled" : "knxDisabled") })}</li>)}
+          {effective.clients.map((client, index) => <li key={`${client.name}-${index}`}>{t("knxEffectiveClient", { name: client.name, zone: effective.zones[client.zone_index - 1]?.name ?? String(client.zone_index), volume: client.default_volume, max: client.max_volume, latency: client.default_latency })}</li>)}
+        </ul>
+        {effective.radio_names.length > 0 && <p>{t("knxEffectiveRadios", { names: effective.radio_names.join(", ") })}</p>}
+      </>}
+    </div>
+  );
+}
+
 function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig; setConfig: (c: ServerConfig) => void }) {
   const t = useTranslations("server");
   const mqttBrokerId = useId();
@@ -3999,6 +4146,8 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
   const mqttTopicId = useId();
   const knxModeId = useId();
   const knxUrlId = useId();
+  const knxIndividualAddressId = useId();
+  const knxBindId = useId();
 
   const toggleMqtt = (on: boolean) => {
     const c = structuredClone(config);
@@ -4013,7 +4162,7 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
 
   const toggleKnx = (on: boolean) => {
     const c = structuredClone(config);
-    c.knx = on ? { role: "client", url: null, individual_address: null, persist_ets_config: null, restart_after_ets: null, start_prog_mode: false, server_online: null, all_stop: null, all_mute: null, all_mute_status: null, system_fault: null, knx_time: null, heartbeat_minutes: 5, sync_system_clock: false } : null;
+    c.knx = on ? { role: "client", url: null, bind: null, individual_address: null, persist_ets_config: null, restart_after_ets: null, start_prog_mode: false, server_online: null, all_stop: null, all_mute: null, all_mute_status: null, system_fault: null, knx_time: null, heartbeat_minutes: 5, sync_system_clock: false } : null;
     setConfig(c);
   };
   const updateKnx = (key: string, value: string | null) => {
@@ -4097,7 +4246,6 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
                   const c = structuredClone(config);
                   if (c.knx) {
                     c.knx.role = role;
-                    if (role === "device") c.knx.url = null;
                   }
                   setConfig(c);
                 }}>
@@ -4117,7 +4265,30 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
                   {gatewayInvalid && <p id={`${knxUrlId}-error`} className="text-xs text-destructive" role="alert">{t("knxGatewayRequired")}</p>}
                 </Field>
               )}
+              {config.knx.role === "device" && (
+                <Field label={t("knxIndividualAddress")} htmlFor={knxIndividualAddressId}>
+                  <Input id={knxIndividualAddressId} value={config.knx.individual_address ?? ""}
+                    placeholder="1.1.100" onChange={(e) => updateKnx("individual_address", e.target.value || null)} />
+                </Field>
+              )}
             </div>
+
+            {config.knx.role === "device" && <Field label={t("knxBind")} htmlFor={knxBindId}>
+              <Input id={knxBindId} value={config.knx.bind ?? ""} onChange={(e) => updateKnx("bind", e.target.value || null)} placeholder="eth0" />
+              <p className="text-xs text-muted-foreground">{t("knxBindHint")}</p>
+            </Field>}
+
+            {config.knx.role === "device" && <p className="text-xs text-muted-foreground">{t("knxDeviceAddressesHint")}</p>}
+            {config.knx.role === "device" && config.knx.url !== null && <div className="text-xs text-destructive" role="alert"><p>{t("knxDeviceGatewayConflict")}</p><Button type="button" variant="outline" size="xs" onClick={() => updateKnx("url", null)}>{t("knxRemoveGateway")}</Button></div>}
+            {config.knx.role === "device" && config.knx.persist_ets_config === false && <div className="text-xs text-destructive" role="alert"><p>{t("knxDevicePersistenceRequired")}</p><Button type="button" variant="outline" size="xs" onClick={() => { const c = structuredClone(config); if (c.knx) c.knx.persist_ets_config = null; setConfig(c); }}>{t("knxEnablePersistence")}</Button></div>}
+            {config.knx.role === "device" && <KnxDeviceStatusPanel />}
+            <KnxObjectSection
+              title={t("knxGlobalObjects")}
+              configured={GLOBAL_KNX_FIELDS.filter((field) => config.knx?.[field.key] != null).length}
+              total={GLOBAL_KNX_FIELDS.length}
+            >
+              <KnxAddressGrid fields={GLOBAL_KNX_FIELDS} values={config.knx} onChange={(key, value) => updateKnx(key, value)} />
+            </KnxObjectSection>
 
             <div className="space-y-2">
               <span className="text-xs font-medium text-muted-foreground">{t("knxZoneObjects")}</span>

@@ -22,7 +22,9 @@ StandardError=tty
 TTYPath=/dev/tty1
 Restart=on-failure
 RestartSec=5
-SupplementaryGroups=netdev
+SupplementaryGroups=netdev snapdog-knx
+Environment=SNAPDOG_KNX_STATE_DIR=/data/snapdog/knx-state
+Environment=SNAPDOG_KNX_STATE_GROUP=2002
 # CAP_SYS_BOOT lets the tryboot RESTART2 helper (spawned for OTA trial reboots)
 # set the RPi one-shot tryboot flag; systemd exposes no reboot-parameter here.
 # CAP_SYS_ADMIN is required to `mount -o remount,rw /boot` when writing config.txt/

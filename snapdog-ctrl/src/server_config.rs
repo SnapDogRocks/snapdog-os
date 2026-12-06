@@ -224,6 +224,8 @@ pub struct MqttConfig {
 pub struct KnxConfig {
     pub role: String,
     pub url: Option<String>,
+    #[serde(default)]
+    pub bind: Option<String>,
     pub individual_address: Option<String>,
     pub persist_ets_config: Option<bool>,
     pub restart_after_ets: Option<bool>,
@@ -243,6 +245,7 @@ impl Default for KnxConfig {
         Self {
             role: "client".into(),
             url: None,
+            bind: None,
             individual_address: None,
             persist_ets_config: None,
             restart_after_ets: None,
@@ -283,6 +286,9 @@ pub struct KnxGroupObjects {
     pub track_previous: Option<String>,
     pub track_step: Option<String>,
     pub track_step_updown: Option<String>,
+    pub track_position: Option<String>,
+    pub track_seek: Option<String>,
+    pub track_seek_updown: Option<String>,
     pub control_status: Option<String>,
     pub volume: Option<String>,
     pub volume_status: Option<String>,
@@ -416,6 +422,14 @@ pub async fn apply_and_restart(config: &ServerConfig) -> Result<()> {
     ensure_current_revision(config, source)?;
 
     let candidate = render_candidate(source, config)?;
+    // The advanced editor bypasses the structured form, but not the KNX mode
+    // boundary. The installed server remains the authoritative full validator.
+    if uses_advanced_toml(config) {
+        let doc = candidate
+            .parse::<DocumentMut>()
+            .context("advanced TOML is invalid")?;
+        validate_knx_mode(&parse_document(&doc)).context("SnapDog rejected the configuration")?;
+    }
     tokio::fs::create_dir_all(CONFIG_DIR).await?;
     durable_atomic_write(CONFIG_CANDIDATE, &candidate)
         .await
@@ -467,6 +481,25 @@ fn render_candidate(source: &str, config: &ServerConfig) -> Result<String> {
             .parse::<DocumentMut>()
             .context("refusing to overwrite an invalid snapdog.toml")?
     };
+    if let Some(knx) = doc.get("knx").and_then(Item::as_table) {
+        anyhow::ensure!(
+            !(knx.contains_key("role") && knx.contains_key("mode")),
+            "KNX has both 'role' and its legacy alias 'mode'; resolve the duplicate in the advanced TOML editor before saving"
+        );
+    }
+    for zone in source_tables(&doc, "zone") {
+        if let Some(knx) = zone.get("knx").and_then(Item::as_table) {
+            for (legacy, canonical) in [
+                ("track_title", "track_title_status"),
+                ("track_artist", "track_artist_status"),
+            ] {
+                anyhow::ensure!(
+                    !(knx.contains_key(legacy) && knx.contains_key(canonical)),
+                    "Zone KNX has both '{legacy}' and '{canonical}'; resolve the duplicate in the advanced TOML editor before saving"
+                );
+            }
+        }
+    }
     apply_config(&mut doc, config);
     Ok(doc.to_string())
 }
@@ -635,6 +668,17 @@ pub fn validate(config: &ServerConfig) -> Result<()> {
 }
 
 fn validate_integrations(config: &ServerConfig) -> Result<()> {
+    validate_knx_mode(config)?;
+
+    for station in &config.radio {
+        anyhow::ensure!(!station.name.is_empty(), "Radio station name required");
+        anyhow::ensure!(!station.url.is_empty(), "Radio station URL required");
+    }
+
+    Ok(())
+}
+
+fn validate_knx_mode(config: &ServerConfig) -> Result<()> {
     if let Some(knx) = &config.knx {
         anyhow::ensure!(
             ["client", "device"].contains(&knx.role.as_str()),
@@ -647,12 +691,59 @@ fn validate_integrations(config: &ServerConfig) -> Result<()> {
                 !url.contains('\n') && !url.contains('\r'),
                 "KNX gateway URL must be a single line"
             );
+        } else {
+            anyhow::ensure!(
+                knx.url.is_none(),
+                "KNX device mode cannot use a gateway URL; remove it or select client mode"
+            );
+            anyhow::ensure!(
+                knx.persist_ets_config != Some(false),
+                "KNX device mode requires ETS persistence; remove persist_ets_config = false"
+            );
+            anyhow::ensure!(
+                knx.individual_address
+                    .as_deref()
+                    .is_some_and(|s| !s.trim().is_empty()),
+                "KNX device mode requires an individual address (for example 1.1.100)"
+            );
+            let ia = knx.individual_address.as_deref().unwrap_or_default();
+            let parts: Vec<_> = ia.split('.').collect();
+            anyhow::ensure!(
+                parts.len() == 3
+                    && parts.iter().enumerate().all(|(index, part)| {
+                        !part.is_empty()
+                            && part.bytes().all(|b| b.is_ascii_digit())
+                            && part
+                                .parse::<u8>()
+                                .is_ok_and(|value| index == 2 || value <= 15)
+                    }),
+                "Invalid KNX individual address; expected area.line.device (0-15.0-15.0-255)"
+            );
+            let global = [
+                &knx.server_online,
+                &knx.all_stop,
+                &knx.all_mute,
+                &knx.all_mute_status,
+                &knx.system_fault,
+                &knx.knx_time,
+            ];
+            let has_value = |v: Option<&str>| v.is_some();
+            let mixed = global.iter().any(|v| has_value(v.as_deref()))
+                || config
+                    .zones
+                    .iter()
+                    .filter_map(|z| z.knx.as_ref())
+                    .any(|k| zone_knx_values(k).iter().any(|(_, v)| has_value(*v)))
+                || config
+                    .clients
+                    .iter()
+                    .filter_map(|c| c.knx.as_ref())
+                    .any(|k| client_knx_values(k).iter().any(|(_, v)| has_value(*v)));
+            anyhow::ensure!(
+                !mixed,
+                "KNX device mode uses ETS group addresses and cannot be combined with TOML group addresses. Remove the TOML group addresses and program ETS, or select client mode and configure a gateway URL."
+            );
         }
-    }
-
-    for station in &config.radio {
-        anyhow::ensure!(!station.name.is_empty(), "Radio station name required");
-        anyhow::ensure!(!station.url.is_empty(), "Radio station URL required");
     }
 
     Ok(())
@@ -748,6 +839,7 @@ pub fn default_config_toml() -> String {
 
 [system]
 log_level = "info"
+state_dir = "/data/snapdog/state"
 
 [audio]
 sample_rate = 48000
@@ -899,8 +991,9 @@ fn parse_document(doc: &DocumentMut) -> ServerConfig {
 
     if let Some(knx) = doc.get("knx").and_then(Item::as_table) {
         config.knx = Some(KnxConfig {
-            role: get_str(knx, "role", "client"),
+            role: get_optional_str_alias(knx, "role", "mode").unwrap_or_else(|| "client".into()),
             url: knx.get("url").and_then(|v| v.as_str()).map(String::from),
+            bind: get_optional_str(knx, "bind"),
             individual_address: get_optional_str(knx, "individual_address"),
             persist_ets_config: get_optional_bool(knx, "persist_ets_config"),
             restart_after_ets: get_optional_bool(knx, "restart_after_ets"),
@@ -1180,7 +1273,9 @@ fn apply_integration_sections(doc: &mut DocumentMut, config: &ServerConfig) {
         "knx",
         &[
             "role",
+            "mode",
             "url",
+            "bind",
             "individual_address",
             "persist_ets_config",
             "restart_after_ets",
@@ -1200,6 +1295,7 @@ fn apply_integration_sections(doc: &mut DocumentMut, config: &ServerConfig) {
             if let Some(url) = &k.url {
                 t["url"] = toml_edit::value(url);
             }
+            insert_optional_str(&mut t, "bind", k.bind.as_deref());
             insert_optional_str(
                 &mut t,
                 "individual_address",
@@ -1241,10 +1337,16 @@ fn apply_config_arrays(doc: &mut DocumentMut, config: &ServerConfig) {
             "group_volume_mode",
             zone.group_volume_mode.as_deref(),
         );
+        // These legacy spellings are read as aliases but always written using
+        // the canonical names, so they must not survive the merge.
+        if let Some(knx) = t.get_mut("knx").and_then(Item::as_table_mut) {
+            knx.remove("track_title");
+            knx.remove("track_artist");
+        }
         if let Some(knx) = &zone.knx {
             merge_nested_table(&mut t, "knx", &build_knx_go_table(knx), ZONE_KNX_KEYS);
         } else {
-            t.remove("knx");
+            clear_managed_nested_table(&mut t, "knx", ZONE_KNX_KEYS);
         }
         push_table(doc, "zone", t);
     }
@@ -1285,7 +1387,7 @@ fn apply_config_arrays(doc: &mut DocumentMut, config: &ServerConfig) {
         if let Some(knx) = &client.knx {
             merge_nested_table(&mut t, "knx", &build_client_knx_table(knx), CLIENT_KNX_KEYS);
         } else {
-            t.remove("knx");
+            clear_managed_nested_table(&mut t, "knx", CLIENT_KNX_KEYS);
         }
         push_table(doc, "client", t);
     }
@@ -1344,6 +1446,18 @@ fn merge_nested_table(parent: &mut Table, key: &str, replacement: &Table, manage
     }
     if let Some(existing) = item.as_table_mut() {
         merge_managed_table(existing, replacement, managed_keys);
+    }
+}
+
+fn clear_managed_nested_table(parent: &mut Table, key: &str, managed_keys: &[&str]) {
+    let Some(table) = parent.get_mut(key).and_then(Item::as_table_mut) else {
+        return;
+    };
+    for managed_key in managed_keys {
+        table.remove(managed_key);
+    }
+    if table.is_empty() {
+        parent.remove(key);
     }
 }
 
@@ -1600,6 +1714,9 @@ const ZONE_KNX_KEYS: &[&str] = &[
     "track_previous",
     "track_step",
     "track_step_updown",
+    "track_position",
+    "track_seek",
+    "track_seek_updown",
     "control_status",
     "volume",
     "volume_status",
@@ -1660,6 +1777,9 @@ fn parse_zone_knx(table: &Table) -> KnxGroupObjects {
         track_previous: get_optional_str(table, "track_previous"),
         track_step: get_optional_str(table, "track_step"),
         track_step_updown: get_optional_str(table, "track_step_updown"),
+        track_position: get_optional_str(table, "track_position"),
+        track_seek: get_optional_str(table, "track_seek"),
+        track_seek_updown: get_optional_str(table, "track_seek_updown"),
         control_status: get_optional_str(table, "control_status"),
         volume: get_optional_str(table, "volume"),
         volume_status: get_optional_str(table, "volume_status"),
@@ -1768,6 +1888,9 @@ fn zone_knx_values(knx: &KnxGroupObjects) -> Vec<(&'static str, Option<&str>)> {
         ("track_previous", knx.track_previous.as_deref()),
         ("track_step", knx.track_step.as_deref()),
         ("track_step_updown", knx.track_step_updown.as_deref()),
+        ("track_position", knx.track_position.as_deref()),
+        ("track_seek", knx.track_seek.as_deref()),
+        ("track_seek_updown", knx.track_seek_updown.as_deref()),
         ("control_status", knx.control_status.as_deref()),
         ("volume", knx.volume.as_deref()),
         ("volume_status", knx.volume_status.as_deref()),
@@ -1890,6 +2013,93 @@ fn parse_group_address_part(label: &str, part_name: &str, value: &str, max: u16)
 mod tests {
     use super::*;
 
+    #[test]
+    fn new_server_configuration_uses_persistent_os_state_directory() {
+        let doc = default_config_toml().parse::<DocumentMut>().unwrap();
+        assert_eq!(parse_document(&doc).system.state_dir, "/data/snapdog/state");
+    }
+
+    #[test]
+    fn device_mode_rejects_mixed_group_addresses() {
+        let mut config = ServerConfig {
+            knx: Some(KnxConfig {
+                role: "device".into(),
+                individual_address: Some("1.1.100".into()),
+                ..KnxConfig::default()
+            }),
+            ..ServerConfig::default()
+        };
+        assert!(validate_integrations(&config).is_ok());
+        config.knx.as_mut().unwrap().all_stop = Some("1/1/1".into());
+        assert!(
+            validate_integrations(&config)
+                .unwrap_err()
+                .to_string()
+                .contains("cannot be combined")
+        );
+        config.knx.as_mut().unwrap().all_stop = None;
+        config.knx.as_mut().unwrap().individual_address = None;
+        assert!(
+            validate_integrations(&config)
+                .unwrap_err()
+                .to_string()
+                .contains("individual address")
+        );
+    }
+
+    #[test]
+    fn legacy_knx_mode_alias_is_shown_validated_and_written_as_role() {
+        let source = "[knx]\nmode = 'device'\nindividual_address = '1.1.100'\n";
+        let doc: DocumentMut = source.parse().unwrap();
+        let config = parse_document(&doc);
+        assert_eq!(config.knx.as_ref().unwrap().role, "device");
+        assert!(validate_knx_mode(&config).is_ok());
+        let rendered: DocumentMut = render_candidate(source, &config).unwrap().parse().unwrap();
+        assert_eq!(rendered["knx"]["role"].as_str(), Some("device"));
+        assert!(rendered["knx"].get("mode").is_none());
+
+        let mixed = "[knx]\nmode = 'device'\nindividual_address = '1.1.100'\nall_stop = '1/2/3'\n";
+        let doc: DocumentMut = mixed.parse().unwrap();
+        assert!(validate_knx_mode(&parse_document(&doc)).is_err());
+    }
+
+    #[test]
+    fn structured_save_refuses_duplicate_knx_role_alias() {
+        let source = "[knx]\nmode = 'device'\nrole = 'client'\n";
+        let doc: DocumentMut = source.parse().unwrap();
+        let error = render_candidate(source, &parse_document(&doc)).unwrap_err();
+        assert!(error.to_string().contains("advanced TOML editor"));
+    }
+
+    #[test]
+    fn advanced_knx_device_mode_rejects_every_incompatible_option() {
+        let base = "[knx]\nrole = 'device'\nindividual_address = '1.1.100'\n";
+        for extra in [
+            "url = 'udp://127.0.0.1:3671'\n",
+            "persist_ets_config = false\n",
+            "all_stop = ''\n",
+            "[[zone]]\nname = 'Room'\n[zone.knx]\nplay = '1/1/1'\n",
+            "[[client]]\nname = 'Speaker'\n[client.knx]\nmute = '1/1/2'\n",
+        ] {
+            let doc = format!("{base}{extra}").parse::<DocumentMut>().unwrap();
+            assert!(
+                validate_knx_mode(&parse_document(&doc)).is_err(),
+                "accepted {extra}"
+            );
+        }
+        for address in ["1.1.256", "16.1.1", "1.16.1", "1.1", " 1.1.1"] {
+            let doc = format!("[knx]\nrole = 'device'\nindividual_address = '{address}'\n")
+                .parse::<DocumentMut>()
+                .unwrap();
+            assert!(
+                validate_knx_mode(&parse_document(&doc)).is_err(),
+                "accepted {address}"
+            );
+        }
+        let doc = base.parse::<DocumentMut>().unwrap();
+        assert!(validate_knx_mode(&parse_document(&doc)).is_ok());
+    }
+
     /// `SnapDog` 0.30 takes `[http].bind` as an address, an interface name or a list of them. A
     /// save from the form must not turn a list into the default "all interfaces".
     #[test]
@@ -1942,6 +2152,22 @@ mod tests {
             doc["snapcast"]["streaming_bind"].as_str(),
             Some("192.168.10.5")
         );
+    }
+
+    #[test]
+    fn knx_multicast_interface_can_be_read_changed_and_cleared() {
+        let mut doc: DocumentMut =
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.100'\nbind = 'eth0'\n"
+                .parse()
+                .unwrap();
+        let mut config = parse_document(&doc);
+        assert_eq!(config.knx.as_ref().unwrap().bind.as_deref(), Some("eth0"));
+        config.knx.as_mut().unwrap().bind = Some("192.168.10.5".into());
+        apply_config(&mut doc, &config);
+        assert_eq!(doc["knx"]["bind"].as_str(), Some("192.168.10.5"));
+        config.knx.as_mut().unwrap().bind = None;
+        apply_config(&mut doc, &config);
+        assert!(doc["knx"].get("bind").is_none());
     }
 
     #[test]
@@ -2161,6 +2387,74 @@ default_latency = 125
             clients.get(0).unwrap()["default_latency"].as_integer(),
             Some(125)
         );
+    }
+
+    #[test]
+    fn clearing_knx_objects_preserves_unmanaged_fields_and_removes_legacy_aliases() {
+        let source = r#"
+[[zone]]
+name = "Living"
+[zone.knx]
+track_title = "1/2/3"
+track_artist = "1/2/4"
+future_option = "keep-zone"
+
+[[client]]
+name = "Speaker"
+mac = "aa:bb:cc:dd:ee:ff"
+zone = "Living"
+[client.knx]
+mute = "1/3/1"
+future_option = "keep-client"
+"#;
+        let doc: DocumentMut = source.parse().unwrap();
+        let mut config = parse_document(&doc);
+
+        // A normal edit canonicalizes aliases without leaving duplicate keys.
+        let canonical: DocumentMut = render_candidate(source, &config).unwrap().parse().unwrap();
+        let zone = &canonical["zone"]
+            .as_array_of_tables()
+            .unwrap()
+            .get(0)
+            .unwrap()["knx"];
+        assert_eq!(zone["track_title_status"].as_str(), Some("1/2/3"));
+        assert!(zone.get("track_title").is_none());
+        assert!(zone.get("track_artist").is_none());
+
+        // Removing the final managed values does not remove unrelated data.
+        config.zones[0].knx = None;
+        config.clients[0].knx = None;
+        let cleared: DocumentMut = render_candidate(source, &config).unwrap().parse().unwrap();
+        let zone = &cleared["zone"]
+            .as_array_of_tables()
+            .unwrap()
+            .get(0)
+            .unwrap()["knx"];
+        let client = &cleared["client"]
+            .as_array_of_tables()
+            .unwrap()
+            .get(0)
+            .unwrap()["knx"];
+        assert_eq!(zone["future_option"].as_str(), Some("keep-zone"));
+        assert!(zone.get("track_title").is_none());
+        assert!(zone.get("track_artist").is_none());
+        assert_eq!(client["future_option"].as_str(), Some("keep-client"));
+        assert!(client.get("mute").is_none());
+    }
+
+    #[test]
+    fn structured_save_refuses_conflicting_legacy_knx_aliases() {
+        for (legacy, canonical) in [
+            ("track_title", "track_title_status"),
+            ("track_artist", "track_artist_status"),
+        ] {
+            let source = format!(
+                "[[zone]]\nname = 'Living'\n[zone.knx]\n{legacy} = '1/2/3'\n{canonical} = '1/2/4'\n"
+            );
+            let doc: DocumentMut = source.parse().unwrap();
+            let error = render_candidate(&source, &parse_document(&doc)).unwrap_err();
+            assert!(error.to_string().contains("advanced TOML editor"));
+        }
     }
 
     #[test]

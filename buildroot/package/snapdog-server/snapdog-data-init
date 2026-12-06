@@ -14,6 +14,11 @@ rm -f "$DATA/pending-flash.img.gz" "$DATA/pending-flash.img.gz.part"
 # Create directory structure
 mkdir -p "$DATA/default"
 mkdir -p "$DATA/snapdog"
+if [ -L "$DATA/snapdog" ] || [ "$(stat -c %u "$DATA/snapdog")" != 0 ] || \
+   [ $((0$(stat -c %a "$DATA/snapdog") & 0022)) -ne 0 ]; then
+  echo "snapdog-data-init: unsafe /data/snapdog directory" >&2
+  exit 1
+fi
 # snapdog.service's persistent state (zone/group Store, EQ settings, AirPlay
 # pairing, server_id) lives in its own subdirectory, not directly under
 # $DATA/snapdog, so widening its permissions below doesn't also affect
@@ -24,6 +29,20 @@ mkdir -p "$DATA/snapdog/state"
 # the pragmatic tradeoff on a single-purpose device with no untrusted local
 # users.
 chmod 0777 "$DATA/snapdog/state"
+# ETS memory contains credentials. Keep it separate from the legacy state
+# directory, whose dynamic-user ownership and mode are not a security boundary.
+# The fixed group is shared only by the server and its management controller.
+KNX_STATE="$DATA/snapdog/knx-state"
+if [ ! -e "$KNX_STATE" ] && [ ! -L "$KNX_STATE" ]; then
+  mkdir "$KNX_STATE"
+  chown 0:2002 "$KNX_STATE"
+  chmod 2770 "$KNX_STATE"
+fi
+if [ -L "$KNX_STATE" ] || [ ! -d "$KNX_STATE" ] || \
+   [ "$(stat -c '%u:%g:%a' "$KNX_STATE")" != '0:2002:2770' ]; then
+  echo "snapdog-data-init: unsafe KNX state directory; expected root:2002 mode 2770" >&2
+  exit 1
+fi
 mkdir -p "$DATA/wpa_supplicant"
 mkdir -p "$DATA/hostapd"
 mkdir -p "$DATA/systemd/network"

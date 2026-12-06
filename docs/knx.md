@@ -31,3 +31,18 @@ boot. A rollback to an older server is not guaranteed to use ETS state written
 by the newer server: older binaries can use a different path or memory format.
 Keep the backup until both the update and any required rollback have been
 verified. Physical device and update/rollback qualification remains necessary.
+
+## Controller/server integration test
+
+Build the matching SnapDog server and run the ignored controller test with
+`SNAPDOG_KNX_TEST_SERVER` set to the absolute path of that executable:
+
+```sh
+cargo test --manifest-path snapdog-ctrl/Cargo.toml --locked \
+  controller_talks_to_real_snapdog_process -- --ignored --test-threads=1
+```
+
+Run it in an isolated environment: the real KNX server binds UDP port 3671 on
+all interfaces, and AirPlay may also bind outside loopback. The test verifies
+the actual local status and programming-mode exchange; it does not replace ETS,
+hardware, or A/B-update testing.

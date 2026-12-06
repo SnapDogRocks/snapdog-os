@@ -154,4 +154,64 @@ mod tests {
         );
         server.abort();
     }
+
+    /// Run explicitly with `SNAPDOG_KNX_TEST_SERVER` pointing at a freshly built
+    /// `SnapDog` executable. HTTP and streaming bind to loopback, but the KNX
+    /// library binds UDP 3671 on all interfaces and `AirPlay` may do likewise.
+    /// Run only in an isolated environment with those ports free.
+    #[tokio::test]
+    #[ignore = "requires a compatible SnapDog executable and an unused KNX/IP port"]
+    async fn controller_talks_to_real_snapdog_process() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let binary = std::env::var_os("SNAPDOG_KNX_TEST_SERVER")
+            .expect("set SNAPDOG_KNX_TEST_SERVER to the SnapDog executable");
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let socket = dir.path().join("knx-control.sock");
+        let http_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let stream_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let http = http_listener.local_addr().unwrap().port();
+        let streaming = stream_listener.local_addr().unwrap().port();
+        drop((http_listener, stream_listener));
+        let config = format!(
+            "[system]\nstate_dir = {:?}\n[network]\nbind = '127.0.0.1'\n[http]\nport = {http}\n[snapcast]\nstreaming_port = {streaming}\n[mdns]\nenabled = false\n[knx]\nrole = 'device'\nindividual_address = '1.1.100'\nrestart_after_ets = false\n[[zone]]\nname = 'Test'\n",
+            dir.path().to_str().unwrap(),
+        );
+        let config_path = dir.path().join("snapdog.toml");
+        std::fs::write(&config_path, config).unwrap();
+        let mut child = tokio::process::Command::new(binary)
+            .args(["--config", config_path.to_str().unwrap()])
+            .current_dir(dir.path())
+            .env("SNAPDOG_KNX_LOCAL_SOCKET", &socket)
+            .env_remove("SNAPDOG_KNX_LOCAL_GROUP")
+            .env_remove("SNAPDOG_KNX_STATE_DIR")
+            .env_remove("SNAPDOG_KNX_STATE_GROUP")
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+        let initial = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                panic!("SnapDog exited before KNX was ready: {status}");
+            }
+            if let Ok(bytes) = request(&socket, None).await {
+                break bytes;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "SnapDog KNX socket never became ready"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        };
+        let initial: DeviceStatus = serde_json::from_slice(&initial).unwrap();
+        assert!(initial.online);
+        assert!(!initial.programming_mode);
+        assert_eq!(initial.individual_address, "1.1.100");
+        assert_eq!(request(&socket, Some(true)).await.unwrap(), "true");
+        let updated: DeviceStatus =
+            serde_json::from_slice(&request(&socket, None).await.unwrap()).unwrap();
+        assert!(updated.programming_mode);
+        child.kill().await.unwrap();
+        child.wait().await.unwrap();
+    }
 }

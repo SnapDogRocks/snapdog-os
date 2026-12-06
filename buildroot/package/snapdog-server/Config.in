@@ -1,5 +1,7 @@
 config BR2_PACKAGE_SNAPDOG_SERVER
 	bool "snapdog-server"
+	select BR2_PACKAGE_SNAPDOG_BASE
+	select BR2_PACKAGE_SNAPDOG_USERS
 	help
 	  SnapDog multiroom audio server.
 	  https://github.com/metaneutrons/snapdog

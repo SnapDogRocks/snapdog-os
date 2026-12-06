@@ -1,5 +1,7 @@
 config BR2_PACKAGE_SNAPDOG_CTRL
 	bool "snapdog-ctrl"
+	select BR2_PACKAGE_SNAPDOG_BASE
+	select BR2_PACKAGE_SNAPDOG_USERS
 	help
 	  Web-based device setup for SnapDog OS.
 	  Provides WiFi configuration, network settings,

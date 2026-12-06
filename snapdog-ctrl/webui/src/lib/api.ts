@@ -276,6 +276,16 @@ export interface ClientKnxGos {
   connected_status?: string | null;
 }
 
+export interface KnxDeviceStatus {
+  online: boolean;
+  programmed: boolean;
+  configured: boolean;
+  programming_mode: boolean;
+  individual_address: string;
+  group_addresses: number;
+  associations: number;
+}
+
 export interface ServerConfig {
   revision: string;
   raw_toml: string;
@@ -392,6 +402,8 @@ export const api = {
   getServer: () => request<ServerConfig>("/api/server"),
   setServer: (config: ServerConfig) => request<void>("/api/server", { method: "PUT", body: JSON.stringify(config) }),
   getServerStatus: () => request<ServerStatus>("/api/server/status"),
+  getKnxDeviceStatus: () => request<KnxDeviceStatus>("/api/server/knx-status"),
+  setKnxProgrammingMode: (enabled: boolean) => request<boolean>("/api/server/knx-programming-mode", { method: "PUT", body: JSON.stringify(enabled) }),
   enableServer: () => request<void>("/api/server/enable", { method: "POST" }),
   disableServer: () => request<void>("/api/server/disable", { method: "POST" }),
 

@@ -101,6 +101,11 @@ pub fn api() -> Router {
         // Server
         .route("/server", get(get_server).put(put_server))
         .route("/server/status", get(get_server_status))
+        .route("/server/knx-status", get(get_knx_device_status))
+        .route(
+            "/server/knx-programming-mode",
+            put(put_knx_programming_mode),
+        )
         .route("/server/enable", post(post_server_enable))
         .route("/server/disable", post(post_server_disable))
         // Settings export/import
@@ -1638,6 +1643,28 @@ async fn get_server_status() -> Json<ServerStatus> {
     let enabled = config.get("server").copied().unwrap_or(false);
     let running = run_systemctl(&["is-active", "snapdog"]).await.is_ok();
     Json(ServerStatus { enabled, running })
+}
+
+#[cfg(unix)]
+async fn get_knx_device_status() -> Result<Json<crate::knx_local::DeviceStatus>, StatusCode> {
+    crate::knx_local::status().await.map(Json)
+}
+
+#[cfg(not(unix))]
+async fn get_knx_device_status() -> StatusCode {
+    StatusCode::SERVICE_UNAVAILABLE
+}
+
+#[cfg(unix)]
+async fn put_knx_programming_mode(Json(enabled): Json<bool>) -> Result<Json<bool>, StatusCode> {
+    crate::knx_local::set_programming_mode(enabled)
+        .await
+        .map(Json)
+}
+
+#[cfg(not(unix))]
+async fn put_knx_programming_mode(Json(_enabled): Json<bool>) -> StatusCode {
+    StatusCode::SERVICE_UNAVAILABLE
 }
 
 async fn post_server_enable(

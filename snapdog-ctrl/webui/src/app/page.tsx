@@ -21,6 +21,7 @@ import {
   type SshConfig,
   type ServerConfig,
   type ServerStatus,
+  type KnxDeviceStatus,
   type TuningConfig,
   type UpdateCheck,
   type UpdatePhase,
@@ -4015,6 +4016,56 @@ function KnxObjectSection({
   );
 }
 
+function KnxDeviceStatusPanel() {
+  const t = useTranslations("server");
+  const [status, setStatus] = useState<KnxDeviceStatus | null>(null);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const requestId = useRef(0);
+  const refresh = useCallback(async () => {
+    const id = ++requestId.current;
+    try { const value = await api.getKnxDeviceStatus(); if (id === requestId.current) { setStatus(value); setError(false); } }
+    catch { if (id === requestId.current) { setStatus(null); setError(true); } }
+  }, []);
+  useEffect(() => {
+    let active = true;
+    const id = ++requestId.current;
+    void api.getKnxDeviceStatus().then((value) => {
+      if (active && id === requestId.current) { setStatus(value); setError(false); }
+    }).catch(() => {
+      if (active && id === requestId.current) { setStatus(null); setError(true); }
+    });
+    return () => { active = false; };
+  }, []);
+  const change = async () => {
+    if (!status || busy) return;
+    setBusy(true);
+    try { await api.setKnxProgrammingMode(!status.programming_mode); await refresh(); }
+    catch { setStatus(null); setError(true); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-2 rounded-xl border border-border p-3 text-xs" role="status" aria-live="polite">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium">{t("knxLiveStatus")}</span>
+        <Button type="button" variant="outline" size="xs" disabled={busy} onClick={() => { void refresh(); }}>{t("knxRefresh")}</Button>
+      </div>
+      {error && <p className="text-destructive">{t("knxStatusUnavailable")}</p>}
+      {status && <>
+        <p>{t(status.online ? "knxTransportOnline" : "knxTransportOffline")}</p>
+        <p>{t(status.programmed ? "knxProgrammed" : "knxNotProgrammed")}</p>
+        <p>{t(status.configured ? "knxTablesReady" : "knxTablesNotReady")}</p>
+        <p>{t(status.programming_mode ? "knxProgrammingActive" : "knxProgrammingInactive")}</p>
+        <p>{t("knxLiveAddress", { address: status.individual_address, groups: status.group_addresses, associations: status.associations })}</p>
+        <p>{t("knxPersistenceNotice")}</p>
+        <Button type="button" variant="outline" size="xs" disabled={busy || !status.online} onClick={() => { void change(); }}>
+          {t(status.programming_mode ? "knxDisableProgramming" : "knxEnableProgramming")}
+        </Button>
+      </>}
+    </div>
+  );
+}
+
 function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig; setConfig: (c: ServerConfig) => void }) {
   const t = useTranslations("server");
   const mqttBrokerId = useId();
@@ -4151,6 +4202,7 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
             </div>
 
             {config.knx.role === "device" && <p className="text-xs text-muted-foreground">{t("knxDeviceAddressesHint")}</p>}
+            {config.knx.role === "device" && <KnxDeviceStatusPanel />}
             <KnxObjectSection
               title={t("knxGlobalObjects")}
               configured={GLOBAL_KNX_FIELDS.filter((field) => !!config.knx?.[field.key]?.trim()).length}

@@ -7,6 +7,8 @@ mod auto_update;
 #[cfg_attr(feature = "mock", allow(dead_code))]
 mod captive_dns;
 mod config_txt;
+#[cfg(unix)]
+mod knx_local;
 mod mdns;
 #[cfg(feature = "mock")]
 mod mock;

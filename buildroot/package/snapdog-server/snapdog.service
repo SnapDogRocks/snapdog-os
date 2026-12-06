@@ -14,10 +14,12 @@ RuntimeDirectory=snapdog-knx
 RuntimeDirectoryMode=0710
 Environment=SNAPDOG_KNX_LOCAL_SOCKET=/run/snapdog-knx/knx-control.sock
 Environment=SNAPDOG_KNX_LOCAL_GROUP=2002
+Environment=SNAPDOG_KNX_STATE_DIR=/data/snapdog/knx-state
+Environment=SNAPDOG_KNX_STATE_GROUP=2002
 SupplementaryGroups=audio
 ProtectHome=yes
 PrivateTmp=yes
 # ProtectSystem=strict is implied by DynamicUser=yes; carve out the persistent
 # state directory (snapdog-data-init creates it before this unit starts).
-ReadWritePaths=/data/snapdog/state
+ReadWritePaths=/data/snapdog/state /data/snapdog/knx-state
 

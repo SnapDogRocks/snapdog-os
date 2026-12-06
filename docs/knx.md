@@ -1,0 +1,33 @@
+# KNX on SnapDog OS
+
+SnapDog has two exclusive KNX configuration modes. In client mode, the TOML
+configuration supplies group addresses and SnapDog connects to a KNX gateway.
+In device mode, ETS supplies the group-address bindings and application
+parameters. Remove all TOML group addresses before switching to device mode;
+existing mixed configurations are rejected on startup and require correction.
+
+The Control UI can display live device state and toggle programming mode when a
+compatible server is running. The live programmed flag is not a guarantee that
+the latest state has been persisted to disk.
+
+## ETS state and updates
+
+SnapDog OS configures a dedicated `/data/snapdog/knx-state` directory for ETS
+memory. It is root-owned, belongs to the `snapdog-knx` group, and has mode
+`2770`; the state file has mode `0640`. Only the server and controller should
+belong to this group. This allows successive dynamic server identities and the
+controller's configuration guard to read the same state without exposing ETS
+credentials to other users. Initialization and server startup fail closed if
+these permissions are unsafe.
+
+If an older ETS memory file exists in the server's working directory or the
+ordinary `[system].state_dir`, startup stops with its path and migration advice.
+Stop the server, back up all copies, resolve any conflicting files, and move the
+chosen file to `/data/snapdog/knx-state/knx-memory.bin` with group `snapdog-knx`
+and mode `0640` before restarting. Never overwrite another copy blindly.
+
+The dedicated directory does not modify the legacy state directory on a trial
+boot. A rollback to an older server is not guaranteed to use ETS state written
+by the newer server: older binaries can use a different path or memory format.
+Keep the backup until both the update and any required rollback have been
+verified. Physical device and update/rollback qualification remains necessary.

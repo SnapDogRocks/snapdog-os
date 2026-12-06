@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.17.0](https://github.com/SnapDogRocks/snapdog-os/compare/snapdog-ctrl-v0.16.0...snapdog-ctrl-v0.17.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* **knx:** ETS device mode rejects TOML group addresses, gateway URLs, and disabled ETS persistence. Existing ETS state may require an explicit file migration; follow `docs/knx.md` before updating.
+
+### Features
+
+* **knx:** commission ETS devices with SnapDog 0.38.0 ([#322](https://github.com/SnapDogRocks/snapdog-os/issues/322)) ([cb27503](https://github.com/SnapDogRocks/snapdog-os/commit/cb27503967c83dbf7cf10d56187128e8138203ce))
+
 ## [0.16.0](https://github.com/SnapDogRocks/snapdog-os/compare/snapdog-ctrl-v0.15.1...snapdog-ctrl-v0.16.0) (2026-11-15)
 
 

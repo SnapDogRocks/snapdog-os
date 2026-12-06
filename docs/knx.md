@@ -52,3 +52,11 @@ Run it in an isolated environment: the real KNX server binds UDP port 3671 on
 all interfaces, and AirPlay may also bind outside loopback. The test verifies
 the actual local status and programming-mode exchange; it does not replace ETS,
 hardware, or A/B-update testing.
+
+For Linux systemd qualification, build a compatible Linux server binary and run
+`sudo python3 scripts/qa/knx_systemd.py /absolute/path/to/snapdog` in a disposable
+VM. The test starts two distinct dynamic users in private network namespaces,
+simulates a KNX individual-address write, checks persistence across the restart,
+and checks access with restricted controller capabilities and an untrusted user.
+It uses the VM's `adm` group for the test only and removes its temporary files and
+services. It does not test a full ETS application download or an OS A/B update.

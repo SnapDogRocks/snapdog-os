@@ -294,6 +294,14 @@
     "stagedTitle": "Update klaar om te activeren"
   },
   "server": {
+    "knxDeviceGatewayConflict": "De ETS-apparaatmodus kan geen gateway-URL gebruiken. Verwijder deze of kies clientmodus.",
+    "knxDevicePersistenceRequired": "De ETS-apparaatmodus vereist opslag. Verwijder de instelling die deze uitschakelt.",
+    "knxRemoveGateway": "Gateway-URL verwijderen",
+    "knxEnablePersistence": "ETS-opslag inschakelen",
+    "serviceRunning": "Het serverproces draait.",
+    "serviceStopped": "Het serverproces draait niet.",
+    "serviceStatusUnavailable": "De serverstatus is niet beschikbaar.",
+    "serviceChangeFailed": "De serverservice kon niet worden gewijzigd.",
     "title": "Server",
     "deviceName": "Apparaatnaam",
     "advertiseSnapcast": "Adverteren voor Snapcast-clients",

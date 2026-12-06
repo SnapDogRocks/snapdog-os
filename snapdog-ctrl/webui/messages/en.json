@@ -294,6 +294,14 @@
     "stagedTitle": "Update ready to activate"
   },
   "server": {
+    "knxDeviceGatewayConflict": "ETS device mode cannot use a gateway URL. Remove it or choose client mode.",
+    "knxDevicePersistenceRequired": "ETS device mode requires persistence. Remove the setting that disables it.",
+    "knxRemoveGateway": "Remove gateway URL",
+    "knxEnablePersistence": "Enable ETS persistence",
+    "serviceRunning": "Server process is running.",
+    "serviceStopped": "Server process is not running.",
+    "serviceStatusUnavailable": "Server status is unavailable.",
+    "serviceChangeFailed": "Could not change the server service.",
     "title": "Server",
     "enable": "Enable Server",
     "enableDescription": "Run SnapDog as a multiroom server",

@@ -294,6 +294,14 @@
     "stagedTitle": "Update bereit zur Aktivierung"
   },
   "server": {
+    "knxDeviceGatewayConflict": "Der ETS-Gerätemodus darf keine Gateway-URL verwenden. Entferne sie oder wähle den Clientmodus.",
+    "knxDevicePersistenceRequired": "Der ETS-Gerätemodus benötigt Persistenz. Entferne die Einstellung, die sie deaktiviert.",
+    "knxRemoveGateway": "Gateway-URL entfernen",
+    "knxEnablePersistence": "ETS-Persistenz aktivieren",
+    "serviceRunning": "Der Serverprozess läuft.",
+    "serviceStopped": "Der Serverprozess läuft nicht.",
+    "serviceStatusUnavailable": "Der Serverstatus ist nicht verfügbar.",
+    "serviceChangeFailed": "Der Serverdienst konnte nicht geändert werden.",
     "title": "Server",
     "deviceName": "Gerätename",
     "advertiseSnapcast": "Für Snapcast-Clients ankündigen",

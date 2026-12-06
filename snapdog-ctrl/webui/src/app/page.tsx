@@ -215,6 +215,8 @@ function collectServerValidationErrors(config: ServerConfig, t: ServerTranslator
     errors.push(t("knxGatewayRequired"));
   }
   if (config.knx?.role === "device") {
+    if (config.knx.url !== null) errors.push(t("knxDeviceGatewayConflict"));
+    if (config.knx.persist_ets_config === false) errors.push(t("knxDevicePersistenceRequired"));
     const address = config.knx.individual_address?.trim() ?? "";
     const parts = address.split(".");
     if (parts.length !== 3 || !parts.every((part, i) => /^\d+$/.test(part) && Number(part) <= (i === 2 ? 255 : 15))) {
@@ -3408,6 +3410,10 @@ function ServerTab() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [serviceBusy, setServiceBusy] = useState(false);
+  const [serviceError, setServiceError] = useState<string | null>(null);
+  const [statusUnavailable, setStatusUnavailable] = useState(false);
+  const statusRequestId = useRef(0);
   const cardId = useId();
 
   const load = useCallback(async () => {
@@ -3425,6 +3431,19 @@ function ServerTab() {
       setLoadError(error instanceof Error ? error.message : t("loadFailed"));
     }
   }, [t]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setInterval(() => {
+      const id = ++statusRequestId.current;
+      void api.getServerStatus().then((next) => {
+        if (active && id === statusRequestId.current) { setStatus(next); setStatusUnavailable(false); }
+      }).catch(() => {
+        if (active && id === statusRequestId.current) setStatusUnavailable(true);
+      });
+    }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   useEffect(() => {
     void Promise.all([api.getServerStatus(), api.getServer()])
@@ -3445,11 +3464,23 @@ function ServerTab() {
   }, [load]));
 
   const toggle = async (enabled: boolean) => {
-    const prev = status;
-    setStatus((s) => s ? { ...s, enabled, running: enabled } : { enabled, running: enabled });
+    if (serviceBusy) return;
+    setServiceBusy(true);
+    setServiceError(null);
     try {
       if (enabled) { await api.enableServer(); } else { await api.disableServer(); }
-    } catch { setStatus(prev); }
+    } catch (error) {
+      setServiceError(error instanceof Error ? error.message : t("serviceChangeFailed"));
+    } finally {
+      const id = ++statusRequestId.current;
+      try {
+        const next = await api.getServerStatus();
+        if (id === statusRequestId.current) { setStatus(next); setStatusUnavailable(false); }
+      } catch {
+        if (id === statusRequestId.current) setStatusUnavailable(true);
+      }
+      setServiceBusy(false);
+    }
   };
 
   const save = async () => {
@@ -3493,6 +3524,7 @@ function ServerTab() {
   }
 
   if (!status || !config) return <Skeleton className="h-40 w-full" />;
+  const currentIssues = config.raw_toml_changed ? [] : collectServerValidationErrors(config, t);
 
   return (
     <Card title={t("title")} id={cardId}>
@@ -3502,8 +3534,17 @@ function ServerTab() {
             <span className="text-sm">{t("enable")}</span>
             <p className="text-xs text-muted-foreground">{t("enableDescription")}</p>
           </div>
-          <Switch checked={status.enabled} onCheckedChange={toggle} aria-label={t("enable")} />
+          <Switch checked={status.enabled} onCheckedChange={toggle} disabled={serviceBusy} aria-label={t("enable")} />
         </div>
+
+        <p className="text-xs" role="status">{statusUnavailable ? t("serviceStatusUnavailable") : t(status.running ? "serviceRunning" : "serviceStopped")}</p>
+        {serviceError && <p className="text-xs text-destructive" role="alert">{t("serviceChangeFailed")} {serviceError}</p>}
+        {status.enabled && currentIssues.length > 0 && (
+          <div className="rounded-2xl border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive" role="alert">
+            <p className="font-medium">{t("validationFailed")}</p>
+            <ul className="mt-1 space-y-0.5">{currentIssues.slice(0, 6).map((error) => <li key={error}>{error}</li>)}</ul>
+          </div>
+        )}
 
         {status.enabled && (
           <a
@@ -4202,6 +4243,8 @@ function ServerIntegrationsSubTab({ config, setConfig }: { config: ServerConfig;
             </div>
 
             {config.knx.role === "device" && <p className="text-xs text-muted-foreground">{t("knxDeviceAddressesHint")}</p>}
+            {config.knx.role === "device" && config.knx.url !== null && <div className="text-xs text-destructive" role="alert"><p>{t("knxDeviceGatewayConflict")}</p><Button type="button" variant="outline" size="xs" onClick={() => updateKnx("url", null)}>{t("knxRemoveGateway")}</Button></div>}
+            {config.knx.role === "device" && config.knx.persist_ets_config === false && <div className="text-xs text-destructive" role="alert"><p>{t("knxDevicePersistenceRequired")}</p><Button type="button" variant="outline" size="xs" onClick={() => { const c = structuredClone(config); if (c.knx) c.knx.persist_ets_config = null; setConfig(c); }}>{t("knxEnablePersistence")}</Button></div>}
             {config.knx.role === "device" && <KnxDeviceStatusPanel />}
             <KnxObjectSection
               title={t("knxGlobalObjects")}

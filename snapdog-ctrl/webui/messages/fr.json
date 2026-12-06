@@ -294,6 +294,14 @@
     "stagedTitle": "Mise à jour prête à activer"
   },
   "server": {
+    "knxDeviceGatewayConflict": "Le mode appareil ETS ne peut pas utiliser une URL de passerelle. Supprimez-la ou choisissez le mode client.",
+    "knxDevicePersistenceRequired": "Le mode appareil ETS nécessite la persistance. Supprimez le paramètre qui la désactive.",
+    "knxRemoveGateway": "Supprimer l’URL de passerelle",
+    "knxEnablePersistence": "Activer la persistance ETS",
+    "serviceRunning": "Le processus du serveur est en cours d’exécution.",
+    "serviceStopped": "Le processus du serveur ne fonctionne pas.",
+    "serviceStatusUnavailable": "L’état du serveur est indisponible.",
+    "serviceChangeFailed": "Impossible de modifier le service du serveur.",
     "title": "Serveur",
     "deviceName": "Nom de l'appareil",
     "advertiseSnapcast": "Annoncer pour les clients Snapcast",

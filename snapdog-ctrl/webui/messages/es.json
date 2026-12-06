@@ -294,6 +294,14 @@
     "stagedTitle": "Actualización lista para activar"
   },
   "server": {
+    "knxDeviceGatewayConflict": "El modo de dispositivo ETS no admite una URL de pasarela. Elimínala o elige el modo cliente.",
+    "knxDevicePersistenceRequired": "El modo de dispositivo ETS requiere persistencia. Elimina el ajuste que la desactiva.",
+    "knxRemoveGateway": "Eliminar URL de pasarela",
+    "knxEnablePersistence": "Activar persistencia ETS",
+    "serviceRunning": "El proceso del servidor está en ejecución.",
+    "serviceStopped": "El proceso del servidor no está en ejecución.",
+    "serviceStatusUnavailable": "El estado del servidor no está disponible.",
+    "serviceChangeFailed": "No se pudo cambiar el servicio del servidor.",
     "title": "Servidor",
     "deviceName": "Nombre del dispositivo",
     "advertiseSnapcast": "Anunciar para clientes Snapcast",

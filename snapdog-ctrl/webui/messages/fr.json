@@ -294,6 +294,16 @@
     "stagedTitle": "Mise à jour prête à activer"
   },
   "server": {
+    "knxBootstrapNotice": "Ces formulaires modifient le TOML de démarrage. Après programmation ETS et redémarrage, ETS fournit les paramètres de l’application. Les valeurs ci-dessous sont celles chargées ; les nouveaux téléchargements peuvent nécessiter un redémarrage.",
+    "knxEffectiveTitle": "Configuration chargée",
+    "knxEffectiveUnavailable": "La configuration chargée est indisponible.",
+    "knxEffectiveAudio": "Audio : {rate} Hz, {bits} bits ; port HTTP : {port}.",
+    "knxEffectiveZone": "Zone {name} : volume initial {volume}, maximum {max} %, saut {seek} s ; AirPlay {airplay}, Spotify {spotify}.",
+    "knxEffectiveClient": "Client {name} : zone {zone}, volume initial {volume} %, maximum {max} %, latence {latency} ms.",
+    "knxEffectiveRadios": "Stations radio : {names}.",
+    "knxLastVolume": "dernière valeur",
+    "knxEnabled": "activé",
+    "knxDisabled": "désactivé",
     "knxDeviceGatewayConflict": "Le mode appareil ETS ne peut pas utiliser une URL de passerelle. Supprimez-la ou choisissez le mode client.",
     "knxDevicePersistenceRequired": "Le mode appareil ETS nécessite la persistance. Supprimez le paramètre qui la désactive.",
     "knxRemoveGateway": "Supprimer l’URL de passerelle",

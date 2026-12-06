@@ -22,6 +22,7 @@ import {
   type ServerConfig,
   type ServerStatus,
   type KnxDeviceStatus,
+  type KnxEffectiveConfiguration,
   type TuningConfig,
   type UpdateCheck,
   type UpdatePhase,
@@ -3546,7 +3547,7 @@ function ServerTab() {
           </div>
         )}
 
-        {status.enabled && (
+        {status.enabled && config.knx?.role !== "device" && (
           <a
             href={`${config.http.tls_cert && config.http.tls_key ? "https" : "http"}://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:${config.http.port}`}
             target="_blank"
@@ -3556,6 +3557,8 @@ function ServerTab() {
             {t("openWebui")} ↗
           </a>
         )}
+
+        {status.enabled && config.knx?.role === "device" && <KnxEffectiveConfigurationPanel />}
 
         {status.enabled && (
           <Field label={t("deviceName")} htmlFor={`${cardId}-name`}>
@@ -4102,6 +4105,43 @@ function KnxDeviceStatusPanel() {
         <Button type="button" variant="outline" size="xs" disabled={busy || !status.online} onClick={() => { void change(); }}>
           {t(status.programming_mode ? "knxDisableProgramming" : "knxEnableProgramming")}
         </Button>
+      </>}
+    </div>
+  );
+}
+
+function KnxEffectiveConfigurationPanel() {
+  const t = useTranslations("server");
+  const [effective, setEffective] = useState<KnxEffectiveConfiguration | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let serial = 0;
+    const refresh = () => {
+      const current = ++serial;
+      void api.getKnxEffectiveConfiguration().then((value) => {
+        if (active && current === serial) { setEffective(value); setUnavailable(false); }
+      }).catch(() => {
+        if (active && current === serial) { setEffective(null); setUnavailable(true); }
+      });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+  return (
+    <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
+      <p>{t("knxBootstrapNotice")}</p>
+      {unavailable && <p className="text-destructive" role="status">{t("knxEffectiveUnavailable")}</p>}
+      {effective && <>
+        <p className="font-medium">{t("knxEffectiveTitle")}</p>
+        <p>{t("knxEffectiveAudio", { rate: effective.sample_rate, bits: effective.bit_depth, port: effective.http_port })}</p>
+        <a href={`${effective.tls_enabled ? "https" : "http"}://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:${effective.http_port}`} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-4 hover:underline">{t("openWebui")} ↗</a>
+        <ul className="space-y-1">
+          {effective.zones.map((zone, index) => <li key={`${zone.name}-${index}`}>{t("knxEffectiveZone", { name: zone.name, max: zone.max_volume, volume: zone.default_volume ?? t("knxLastVolume"), seek: zone.seek_interval_secs, airplay: t(zone.airplay ? "knxEnabled" : "knxDisabled"), spotify: t(zone.spotify ? "knxEnabled" : "knxDisabled") })}</li>)}
+          {effective.clients.map((client, index) => <li key={`${client.name}-${index}`}>{t("knxEffectiveClient", { name: client.name, zone: effective.zones[client.zone_index - 1]?.name ?? String(client.zone_index), volume: client.default_volume, max: client.max_volume, latency: client.default_latency })}</li>)}
+        </ul>
+        {effective.radio_names.length > 0 && <p>{t("knxEffectiveRadios", { names: effective.radio_names.join(", ") })}</p>}
       </>}
     </div>
   );

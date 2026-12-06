@@ -294,6 +294,16 @@
     "stagedTitle": "Update ready to activate"
   },
   "server": {
+    "knxBootstrapNotice": "These forms edit bootstrap TOML. After ETS programming and restart, ETS supplies the application settings. The values below are what the running server loaded; pending downloads may need a restart.",
+    "knxEffectiveTitle": "Loaded configuration",
+    "knxEffectiveUnavailable": "Loaded configuration is unavailable.",
+    "knxEffectiveAudio": "Audio: {rate} Hz, {bits} bit; HTTP port: {port}.",
+    "knxEffectiveZone": "Zone {name}: start volume {volume}, maximum {max}%, seek step {seek} s; AirPlay {airplay}, Spotify {spotify}.",
+    "knxEffectiveClient": "Client {name}: zone {zone}, start volume {volume}%, maximum {max}%, latency {latency} ms.",
+    "knxEffectiveRadios": "Radio stations: {names}.",
+    "knxLastVolume": "last value",
+    "knxEnabled": "enabled",
+    "knxDisabled": "disabled",
     "knxDeviceGatewayConflict": "ETS device mode cannot use a gateway URL. Remove it or choose client mode.",
     "knxDevicePersistenceRequired": "ETS device mode requires persistence. Remove the setting that disables it.",
     "knxRemoveGateway": "Remove gateway URL",

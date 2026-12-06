@@ -103,6 +103,10 @@ pub fn api() -> Router {
         .route("/server/status", get(get_server_status))
         .route("/server/knx-status", get(get_knx_device_status))
         .route(
+            "/server/knx-effective-configuration",
+            get(get_knx_effective_configuration),
+        )
+        .route(
             "/server/knx-programming-mode",
             put(put_knx_programming_mode),
         )
@@ -1684,6 +1688,17 @@ async fn get_knx_device_status() -> Result<Json<crate::knx_local::DeviceStatus>,
 
 #[cfg(not(unix))]
 async fn get_knx_device_status() -> StatusCode {
+    StatusCode::SERVICE_UNAVAILABLE
+}
+
+#[cfg(unix)]
+async fn get_knx_effective_configuration()
+-> Result<Json<crate::knx_local::EffectiveConfiguration>, StatusCode> {
+    crate::knx_local::effective_configuration().await.map(Json)
+}
+
+#[cfg(not(unix))]
+async fn get_knx_effective_configuration() -> StatusCode {
     StatusCode::SERVICE_UNAVAILABLE
 }
 

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 const SOCKET: &str = "/run/snapdog-knx/knx-control.sock";
-const MAX_REPLY: usize = 8192;
+const MAX_REPLY: usize = 128 * 1024;
 
 struct AbortOnDrop(tokio::task::JoinHandle<()>);
 impl Drop for AbortOnDrop {
@@ -32,7 +32,45 @@ pub struct DeviceStatus {
     pub associations: u16,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct EffectiveConfiguration {
+    pub http_port: u16,
+    pub tls_enabled: bool,
+    pub sample_rate: u32,
+    pub bit_depth: u16,
+    pub zones: Vec<EffectiveZone>,
+    pub clients: Vec<EffectiveClient>,
+    pub radio_names: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct EffectiveZone {
+    pub name: String,
+    pub default_volume: Option<i32>,
+    pub max_volume: i32,
+    pub seek_interval_secs: u8,
+    pub airplay: bool,
+    pub spotify: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct EffectiveClient {
+    pub name: String,
+    pub zone_index: usize,
+    pub default_volume: i32,
+    pub max_volume: i32,
+    pub default_latency: i32,
+}
+
 async fn request(path: &Path, mode: Option<bool>) -> Result<Bytes, StatusCode> {
+    request_at(path, "/device-status", mode).await
+}
+
+async fn request_at(
+    path: &Path,
+    endpoint: &'static str,
+    mode: Option<bool>,
+) -> Result<Bytes, StatusCode> {
     let task = async {
         let stream = tokio::net::UnixStream::connect(path)
             .await
@@ -43,7 +81,7 @@ async fn request(path: &Path, mode: Option<bool>) -> Result<Bytes, StatusCode> {
         let connection = AbortOnDrop(tokio::spawn(async move {
             let _ = connection.await;
         }));
-        let (method, uri, body) = mode.map_or((Method::GET, "/device-status", ""), |value| {
+        let (method, uri, body) = mode.map_or((Method::GET, endpoint, ""), |value| {
             (
                 Method::PUT,
                 "/programming-mode",
@@ -88,6 +126,11 @@ pub async fn status() -> Result<DeviceStatus, StatusCode> {
     serde_json::from_slice(&bytes).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
 }
 
+pub async fn effective_configuration() -> Result<EffectiveConfiguration, StatusCode> {
+    let bytes = request_at(Path::new(SOCKET), "/effective-configuration", None).await?;
+    serde_json::from_slice(&bytes).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+}
+
 pub async fn set_programming_mode(enabled: bool) -> Result<bool, StatusCode> {
     let bytes = request(Path::new(SOCKET), Some(enabled)).await?;
     let actual: bool =
@@ -110,11 +153,19 @@ mod tests {
         let listener = tokio::net::UnixListener::bind(&path).unwrap();
         let app = Router::new()
             .route("/device-status", get(|| async { Json(serde_json::json!({"online":true,"programmed":true,"configured":true,"programming_mode":false,"individual_address":"1.1.1","group_addresses":2,"associations":3})) }))
+            .route("/effective-configuration", get(|| async { Json(serde_json::json!({"http_port":5555,"tls_enabled":false,"sample_rate":48000,"bit_depth":16,"zones":[],"clients":[],"radio_names":[]})) }))
             .route("/programming-mode", axum::routing::put(|Json(value): Json<bool>| async move { Json(value) }));
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let bytes = request(&path, None).await.unwrap();
         let status: DeviceStatus = serde_json::from_slice(&bytes).unwrap();
         assert!(status.online && status.programmed && status.configured);
+        let config: EffectiveConfiguration = serde_json::from_slice(
+            &request_at(&path, "/effective-configuration", None)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(config.sample_rate, 48_000);
         assert_eq!(request(&path, Some(true)).await.unwrap(), "true");
         server.abort();
         server.await.unwrap_err();
@@ -207,6 +258,13 @@ mod tests {
         assert!(initial.online);
         assert!(!initial.programming_mode);
         assert_eq!(initial.individual_address, "1.1.100");
+        let effective: EffectiveConfiguration = serde_json::from_slice(
+            &request_at(&socket, "/effective-configuration", None)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(effective.zones[0].name, "Test");
         assert_eq!(request(&socket, Some(true)).await.unwrap(), "true");
         let updated: DeviceStatus =
             serde_json::from_slice(&request(&socket, None).await.unwrap()).unwrap();

@@ -294,6 +294,16 @@
     "stagedTitle": "Update klaar om te activeren"
   },
   "server": {
+    "knxBootstrapNotice": "Deze formulieren wijzigen de opstart-TOML. Na ETS-programmering en herstart levert ETS de toepassingsinstellingen. Hieronder staat de geladen configuratie; nieuwe downloads kunnen een herstart vereisen.",
+    "knxEffectiveTitle": "Geladen configuratie",
+    "knxEffectiveUnavailable": "De geladen configuratie is niet beschikbaar.",
+    "knxEffectiveAudio": "Audio: {rate} Hz, {bits} bit; HTTP-poort: {port}.",
+    "knxEffectiveZone": "Zone {name}: startvolume {volume}, maximum {max}%, zoekstap {seek} s; AirPlay {airplay}, Spotify {spotify}.",
+    "knxEffectiveClient": "Client {name}: zone {zone}, startvolume {volume}%, maximum {max}%, latentie {latency} ms.",
+    "knxEffectiveRadios": "Radiozenders: {names}.",
+    "knxLastVolume": "laatste waarde",
+    "knxEnabled": "ingeschakeld",
+    "knxDisabled": "uitgeschakeld",
     "knxDeviceGatewayConflict": "De ETS-apparaatmodus kan geen gateway-URL gebruiken. Verwijder deze of kies clientmodus.",
     "knxDevicePersistenceRequired": "De ETS-apparaatmodus vereist opslag. Verwijder de instelling die deze uitschakelt.",
     "knxRemoveGateway": "Gateway-URL verwijderen",

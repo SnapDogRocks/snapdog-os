@@ -309,6 +309,15 @@ export interface ServerConfig {
 }
 
 export interface ServerStatus { enabled: boolean; running: boolean; status_known: boolean }
+export interface KnxEffectiveConfiguration {
+  http_port: number;
+  tls_enabled: boolean;
+  sample_rate: number;
+  bit_depth: number;
+  zones: { name: string; default_volume: number | null; max_volume: number; seek_interval_secs: number; airplay: boolean; spotify: boolean }[];
+  clients: { name: string; zone_index: number; default_volume: number; max_volume: number; default_latency: number }[];
+  radio_names: string[];
+}
 
 // ── API calls ─────────────────────────────────────────────────
 
@@ -403,6 +412,7 @@ export const api = {
   setServer: (config: ServerConfig) => request<void>("/api/server", { method: "PUT", body: JSON.stringify(config) }),
   getServerStatus: () => request<ServerStatus>("/api/server/status"),
   getKnxDeviceStatus: () => request<KnxDeviceStatus>("/api/server/knx-status"),
+  getKnxEffectiveConfiguration: () => request<KnxEffectiveConfiguration>("/api/server/knx-effective-configuration"),
   setKnxProgrammingMode: (enabled: boolean) => request<boolean>("/api/server/knx-programming-mode", { method: "PUT", body: JSON.stringify(enabled) }),
   enableServer: () => request<void>("/api/server/enable", { method: "POST" }),
   disableServer: () => request<void>("/api/server/disable", { method: "POST" }),

@@ -294,6 +294,16 @@
     "stagedTitle": "Aggiornamento pronto per l'attivazione"
   },
   "server": {
+    "knxBootstrapNotice": "Questi moduli modificano il TOML di avvio. Dopo la programmazione ETS e il riavvio, ETS fornisce le impostazioni dell’applicazione. I valori sotto sono quelli caricati; i nuovi download possono richiedere un riavvio.",
+    "knxEffectiveTitle": "Configurazione caricata",
+    "knxEffectiveUnavailable": "La configurazione caricata non è disponibile.",
+    "knxEffectiveAudio": "Audio: {rate} Hz, {bits} bit; porta HTTP: {port}.",
+    "knxEffectiveZone": "Zona {name}: volume iniziale {volume}, massimo {max}%, salto {seek} s; AirPlay {airplay}, Spotify {spotify}.",
+    "knxEffectiveClient": "Client {name}: zona {zone}, volume iniziale {volume}%, massimo {max}%, latenza {latency} ms.",
+    "knxEffectiveRadios": "Stazioni radio: {names}.",
+    "knxLastVolume": "ultimo valore",
+    "knxEnabled": "attivato",
+    "knxDisabled": "disattivato",
     "knxDeviceGatewayConflict": "La modalità dispositivo ETS non può usare un URL gateway. Rimuovilo o scegli la modalità client.",
     "knxDevicePersistenceRequired": "La modalità dispositivo ETS richiede la persistenza. Rimuovi l’impostazione che la disattiva.",
     "knxRemoveGateway": "Rimuovi URL gateway",

@@ -10,6 +10,13 @@ The Control UI can display live device state and toggle programming mode when a
 compatible server is running. The live programmed flag is not a guarantee that
 the latest state has been persisted to disk.
 
+In device mode the normal configuration forms edit the bootstrap TOML, not the
+ETS download. The loaded-configuration panel reads a restricted, non-secret
+summary from the running server (including its effective HTTP port, audio format,
+zones, clients and radio names). It reflects the configuration loaded at server
+start, not necessarily a download still in progress; it is unavailable when the
+server or local control socket is unavailable. Credentials and URLs are omitted.
+
 ## ETS state and updates
 
 SnapDog OS configures a dedicated `/data/snapdog/knx-state` directory for ETS

@@ -31,6 +31,7 @@ import {
 import { useI18n } from "@/i18n/provider";
 import { locales, type Locale } from "@/i18n/config";
 import { useWebSocket } from "@/hooks/useWebSocket";
+import { compactKnxValues, getConfiguredKnxCount, hasMixedKnxGroupAddresses } from "@/lib/knx-addresses";
 
 type Tab = "dashboard" | "network" | "audio" | "client" | "server" | "ssh" | "update" | "system";
 
@@ -201,12 +202,6 @@ function normalizeKnxValue(value: string) {
   return trimmed === "" ? null : trimmed;
 }
 
-function compactKnxValues<T extends object>(values: T) {
-  const entries = Object.entries(values as Record<string, string | null | undefined>)
-    .filter(([, value]) => value !== null && value !== undefined);
-  return entries.length > 0 ? Object.fromEntries(entries) as T : null;
-}
-
 type ServerTranslator = (key: string, values?: Record<string, string | number>) => string;
 
 function collectServerValidationErrors(config: ServerConfig, t: ServerTranslator) {
@@ -222,9 +217,7 @@ function collectServerValidationErrors(config: ServerConfig, t: ServerTranslator
     if (parts.length !== 3 || !parts.every((part, i) => /^\d+$/.test(part) && Number(part) <= (i === 2 ? 255 : 15))) {
       errors.push(t("knxIndividualInvalid"));
     }
-    const mixed = GLOBAL_KNX_FIELDS.some((field) => config.knx?.[field.key] != null) ||
-      config.zones.some((zone) => hasKnxValues(zone.knx)) ||
-      config.clients.some((client) => hasKnxValues(client.knx));
+    const mixed = hasMixedKnxGroupAddresses(config.knx, GLOBAL_KNX_FIELDS.map((field) => field.key), config.zones, config.clients);
     if (mixed) errors.push(t("knxMixedConfiguration"));
   }
 
@@ -3970,15 +3963,6 @@ function ServerZonesSubTab({ config, setConfig }: { config: ServerConfig; setCon
       </div>
     </div>
   );
-}
-
-function getConfiguredKnxCount(values: object | null) {
-  if (!values) return 0;
-  return Object.values(values as Record<string, string | null | undefined>).filter((value) => value != null).length;
-}
-
-function hasKnxValues(values: object | null) {
-  return values !== null && Object.values(values).some((value) => value !== null && value !== undefined);
 }
 
 function KnxAddressInput({ field, value, onChange }: { field: KnxField; value: string | null | undefined; onChange: (value: string | null) => void }) {

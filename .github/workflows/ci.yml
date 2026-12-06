@@ -75,6 +75,9 @@ jobs:
       - name: WebUI i18n completeness
         run: cd snapdog-ctrl/webui && pnpm run i18n:check
 
+      - name: Test webui
+        run: cd snapdog-ctrl/webui && pnpm run test
+
       - name: Lint webui
         run: cd snapdog-ctrl/webui && pnpm run lint
 

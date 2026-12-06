@@ -36,6 +36,16 @@ class KnxOsContractTest(unittest.TestCase):
         self.assertEqual(hashes(client), hashes(server))
         self.assertEqual(len(hashes(server)), 1)
 
+    def test_release_binaries_are_excluded_from_target_stripping(self):
+        config = (ROOT / "buildroot/configs/override.conf").read_text()
+        exclusions = [
+            line.split("=", 1)[1].strip('"').split()
+            for line in config.splitlines()
+            if line.startswith("BR2_STRIP_EXCLUDE_FILES=")
+        ]
+        self.assertEqual(len(exclusions), 1)
+        self.assertTrue({"snapdog", "snapdog-client"}.issubset(exclusions[0]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -481,6 +481,19 @@ fn render_candidate(source: &str, config: &ServerConfig) -> Result<String> {
             .parse::<DocumentMut>()
             .context("refusing to overwrite an invalid snapdog.toml")?
     };
+    for zone in source_tables(&doc, "zone") {
+        if let Some(knx) = zone.get("knx").and_then(Item::as_table) {
+            for (legacy, canonical) in [
+                ("track_title", "track_title_status"),
+                ("track_artist", "track_artist_status"),
+            ] {
+                anyhow::ensure!(
+                    !(knx.contains_key(legacy) && knx.contains_key(canonical)),
+                    "Zone KNX has both '{legacy}' and '{canonical}'; resolve the duplicate in the advanced TOML editor before saving"
+                );
+            }
+        }
+    }
     apply_config(&mut doc, config);
     Ok(doc.to_string())
 }
@@ -1317,10 +1330,16 @@ fn apply_config_arrays(doc: &mut DocumentMut, config: &ServerConfig) {
             "group_volume_mode",
             zone.group_volume_mode.as_deref(),
         );
+        // These legacy spellings are read as aliases but always written using
+        // the canonical names, so they must not survive the merge.
+        if let Some(knx) = t.get_mut("knx").and_then(Item::as_table_mut) {
+            knx.remove("track_title");
+            knx.remove("track_artist");
+        }
         if let Some(knx) = &zone.knx {
             merge_nested_table(&mut t, "knx", &build_knx_go_table(knx), ZONE_KNX_KEYS);
         } else {
-            t.remove("knx");
+            clear_managed_nested_table(&mut t, "knx", ZONE_KNX_KEYS);
         }
         push_table(doc, "zone", t);
     }
@@ -1361,7 +1380,7 @@ fn apply_config_arrays(doc: &mut DocumentMut, config: &ServerConfig) {
         if let Some(knx) = &client.knx {
             merge_nested_table(&mut t, "knx", &build_client_knx_table(knx), CLIENT_KNX_KEYS);
         } else {
-            t.remove("knx");
+            clear_managed_nested_table(&mut t, "knx", CLIENT_KNX_KEYS);
         }
         push_table(doc, "client", t);
     }
@@ -1420,6 +1439,18 @@ fn merge_nested_table(parent: &mut Table, key: &str, replacement: &Table, manage
     }
     if let Some(existing) = item.as_table_mut() {
         merge_managed_table(existing, replacement, managed_keys);
+    }
+}
+
+fn clear_managed_nested_table(parent: &mut Table, key: &str, managed_keys: &[&str]) {
+    let Some(table) = parent.get_mut(key).and_then(Item::as_table_mut) else {
+        return;
+    };
+    for managed_key in managed_keys {
+        table.remove(managed_key);
+    }
+    if table.is_empty() {
+        parent.remove(key);
     }
 }
 
@@ -2325,6 +2356,74 @@ default_latency = 125
             clients.get(0).unwrap()["default_latency"].as_integer(),
             Some(125)
         );
+    }
+
+    #[test]
+    fn clearing_knx_objects_preserves_unmanaged_fields_and_removes_legacy_aliases() {
+        let source = r#"
+[[zone]]
+name = "Living"
+[zone.knx]
+track_title = "1/2/3"
+track_artist = "1/2/4"
+future_option = "keep-zone"
+
+[[client]]
+name = "Speaker"
+mac = "aa:bb:cc:dd:ee:ff"
+zone = "Living"
+[client.knx]
+mute = "1/3/1"
+future_option = "keep-client"
+"#;
+        let doc: DocumentMut = source.parse().unwrap();
+        let mut config = parse_document(&doc);
+
+        // A normal edit canonicalizes aliases without leaving duplicate keys.
+        let canonical: DocumentMut = render_candidate(source, &config).unwrap().parse().unwrap();
+        let zone = &canonical["zone"]
+            .as_array_of_tables()
+            .unwrap()
+            .get(0)
+            .unwrap()["knx"];
+        assert_eq!(zone["track_title_status"].as_str(), Some("1/2/3"));
+        assert!(zone.get("track_title").is_none());
+        assert!(zone.get("track_artist").is_none());
+
+        // Removing the final managed values does not remove unrelated data.
+        config.zones[0].knx = None;
+        config.clients[0].knx = None;
+        let cleared: DocumentMut = render_candidate(source, &config).unwrap().parse().unwrap();
+        let zone = &cleared["zone"]
+            .as_array_of_tables()
+            .unwrap()
+            .get(0)
+            .unwrap()["knx"];
+        let client = &cleared["client"]
+            .as_array_of_tables()
+            .unwrap()
+            .get(0)
+            .unwrap()["knx"];
+        assert_eq!(zone["future_option"].as_str(), Some("keep-zone"));
+        assert!(zone.get("track_title").is_none());
+        assert!(zone.get("track_artist").is_none());
+        assert_eq!(client["future_option"].as_str(), Some("keep-client"));
+        assert!(client.get("mute").is_none());
+    }
+
+    #[test]
+    fn structured_save_refuses_conflicting_legacy_knx_aliases() {
+        for (legacy, canonical) in [
+            ("track_title", "track_title_status"),
+            ("track_artist", "track_artist_status"),
+        ] {
+            let source = format!(
+                "[[zone]]\nname = 'Living'\n[zone.knx]\n{legacy} = '1/2/3'\n{canonical} = '1/2/4'\n"
+            );
+            let doc: DocumentMut = source.parse().unwrap();
+            let error = render_candidate(&source, &parse_document(&doc)).unwrap_err();
+            assert!(error.to_string().contains("advanced TOML editor"));
+        }
     }
 
     #[test]

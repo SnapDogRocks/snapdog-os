@@ -7,7 +7,7 @@ if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
   echo "Usage: check-knx-os-contract <snapdog-binary>" >&2
   exit 1
 fi
-if ! LC_ALL=C grep -aFq 'SNAPDOG_KNX_OS_CONTRACT_3' "$1"; then
-  echo "snapdog-server: binary does not implement KNX OS contract 3; update the pinned SnapDog release before building this image" >&2
+if ! LC_ALL=C grep -aFq 'SNAPDOG_KNX_OS_CONTRACT_4' "$1"; then
+  echo "snapdog-server: binary does not implement KNX OS contract 4; update the pinned SnapDog release before building this image" >&2
   exit 1
 fi

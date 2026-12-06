@@ -17,10 +17,10 @@ class KnxOsContractTest(unittest.TestCase):
             old = subprocess.run([CHECK, binary], capture_output=True, check=False)
             self.assertNotEqual(old.returncode, 0)
             self.assertIn(b"update the pinned SnapDog release", old.stderr)
-            binary.write_bytes(b"\x7fELF\x00SNAPDOG_KNX_OS_CONTRACT_2\x00")
+            binary.write_bytes(b"\x7fELF\x00SNAPDOG_KNX_OS_CONTRACT_3\x00")
             obsolete = subprocess.run([CHECK, binary], capture_output=True, check=False)
             self.assertNotEqual(obsolete.returncode, 0)
-            binary.write_bytes(b"\x7fELF\x00SNAPDOG_KNX_OS_CONTRACT_3\x00")
+            binary.write_bytes(b"\x7fELF\x00SNAPDOG_KNX_OS_CONTRACT_4\x00")
             new = subprocess.run([CHECK, binary], capture_output=True, check=False)
             self.assertEqual(new.returncode, 0, new.stderr)
 

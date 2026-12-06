@@ -1681,6 +1681,88 @@ fn systemd_activity_does_not_confuse_unknown_with_stopped() {
     assert_eq!(classify_systemd_activity(b""), None);
 }
 
+#[cfg(test)]
+#[tokio::test]
+async fn server_http_api_rejects_mixed_knx_configuration_before_activation() {
+    use axum::{body::Body, http::Request, routing::put};
+    use tower::ServiceExt;
+
+    let (tx, _) = tokio::sync::broadcast::channel(1);
+    let app = axum::Router::new()
+        .route("/server", put(put_server))
+        .layer(Extension(crate::ws::WsSender(tx)));
+    let device = server_config::KnxConfig {
+        role: "device".into(),
+        individual_address: Some("1.1.100".into()),
+        ..Default::default()
+    };
+    let mut cases = Vec::new();
+    for address in ["", "1/2/3"] {
+        let mut global = device.clone();
+        global.all_stop = Some(address.into());
+        cases.push(ServerConfig {
+            knx: Some(global),
+            ..Default::default()
+        });
+        cases.push(ServerConfig {
+            knx: Some(device.clone()),
+            zones: vec![server_config::ZoneConfig {
+                source_index: None,
+                name: "Living".into(),
+                icon: "speaker".into(),
+                sink: None,
+                airplay_name: None,
+                spotify_name: None,
+                group_volume_mode: None,
+                knx: Some(server_config::KnxGroupObjects {
+                    play: Some(address.into()),
+                    ..Default::default()
+                }),
+            }],
+            ..Default::default()
+        });
+        cases.push(ServerConfig {
+            knx: Some(device.clone()),
+            clients: vec![server_config::ClientEntry {
+                source_index: None,
+                name: "Speaker".into(),
+                mac: "aa:bb:cc:dd:ee:ff".into(),
+                zone: "Living".into(),
+                icon: "speaker".into(),
+                max_volume: 100,
+                default_volume: 50,
+                default_latency: 0,
+                knx: Some(server_config::ClientKnxGOs {
+                    mute: Some(address.into()),
+                    ..Default::default()
+                }),
+            }],
+            ..Default::default()
+        });
+    }
+    for config in cases {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/server")
+                    .header("content-type", "application/json")
+                    .body(Body::from(serde_json::to_vec(&config).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let message = std::str::from_utf8(&body).unwrap();
+        assert!(message.contains("cannot be combined"), "{message}");
+        assert!(message.contains("ETS"), "{message}");
+    }
+}
+
 #[cfg(unix)]
 async fn get_knx_device_status() -> Result<Json<crate::knx_local::DeviceStatus>, StatusCode> {
     crate::knx_local::status().await.map(Json)

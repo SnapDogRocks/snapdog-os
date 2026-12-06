@@ -14,7 +14,8 @@ In device mode the normal configuration forms edit the bootstrap TOML, not the
 ETS download. The loaded-configuration panel reads a restricted, non-secret
 summary from the running server (including its effective HTTP port, audio format,
 zones, clients and radio names). It reflects the configuration loaded at server
-start, not necessarily a download still in progress; it is unavailable when the
+start, including whether the active application settings came from ETS or the
+bootstrap, not necessarily a download still in progress; it is unavailable when the
 server or local control socket is unavailable. Credentials and URLs are omitted.
 
 ## ETS state and updates
@@ -27,7 +28,7 @@ controller's configuration guard to read the same state without exposing ETS
 credentials to other users. Initialization and server startup fail closed if
 these permissions are unsafe.
 
-The image build checks for KNX OS contract 1 in the packaged server binary,
+The image build checks for KNX OS contract 2 in the packaged server binary,
 and the service checks the contract again at startup. The currently pinned
 SnapDog 0.37.2 predates this contract, so an image build must fail until a
 released server containing it is pinned. The binary marker is a compatibility

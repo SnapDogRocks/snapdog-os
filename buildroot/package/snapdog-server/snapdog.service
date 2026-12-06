@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStartPre=/usr/bin/snapdog --verify-knx-os-contract
+ExecStartPre=/usr/bin/snapdog --verify-knx-os-contract 2
 ExecStart=/usr/bin/snapdog --config /etc/snapdog/snapdog.toml
 Restart=on-failure
 RestartSec=5

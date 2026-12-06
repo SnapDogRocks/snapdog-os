@@ -35,6 +35,7 @@ pub struct DeviceStatus {
 #[derive(Debug, Deserialize, Serialize)]
 pub struct EffectiveConfiguration {
     pub source: ConfigurationSource,
+    pub mqtt_password_ignored: bool,
     pub http_port: u16,
     pub tls_enabled: bool,
     pub sample_rate: u32,
@@ -161,7 +162,7 @@ mod tests {
         let listener = tokio::net::UnixListener::bind(&path).unwrap();
         let app = Router::new()
             .route("/device-status", get(|| async { Json(serde_json::json!({"online":true,"programmed":true,"configured":true,"programming_mode":false,"individual_address":"1.1.1","group_addresses":2,"associations":3})) }))
-            .route("/effective-configuration", get(|| async { Json(serde_json::json!({"source":"bootstrap","http_port":5555,"tls_enabled":false,"sample_rate":48000,"bit_depth":16,"zones":[],"clients":[],"radio_names":[]})) }))
+            .route("/effective-configuration", get(|| async { Json(serde_json::json!({"source":"bootstrap","mqtt_password_ignored":false,"http_port":5555,"tls_enabled":false,"sample_rate":48000,"bit_depth":16,"zones":[],"clients":[],"radio_names":[]})) }))
             .route("/programming-mode", axum::routing::put(|Json(value): Json<bool>| async move { Json(value) }));
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let bytes = request(&path, None).await.unwrap();

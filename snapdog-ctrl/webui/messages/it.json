@@ -294,6 +294,7 @@
     "stagedTitle": "Aggiornamento pronto per l'attivazione"
   },
   "server": {
+    "knxMqttPasswordIgnored": "La password MQTT ETS viene ignorata perché non è configurato un utente. MQTT può connettersi senza autenticazione. Imposta SNAPDOG_MQTT_USERNAME sul server.",
     "knxSourceEts": "Impostazioni applicative attive: ETS.",
     "knxSourceBootstrap": "Impostazioni applicative attive: TOML di avvio o valori predefiniti.",
     "knxBootstrapNotice": "Questi moduli modificano il TOML di avvio. Dopo la programmazione ETS e il riavvio, ETS fornisce le impostazioni dell’applicazione. I valori sotto sono quelli caricati; i nuovi download possono richiedere un riavvio.",

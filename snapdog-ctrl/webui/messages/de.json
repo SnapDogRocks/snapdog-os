@@ -294,6 +294,7 @@
     "stagedTitle": "Update bereit zur Aktivierung"
   },
   "server": {
+    "knxMqttPasswordIgnored": "Das ETS-MQTT-Passwort wird ignoriert, weil kein Benutzername konfiguriert ist. MQTT kann sich ohne Authentifizierung verbinden. Setze SNAPDOG_MQTT_USERNAME auf dem Server.",
     "knxSourceEts": "Aktive Anwendungseinstellungen: ETS.",
     "knxSourceBootstrap": "Aktive Anwendungseinstellungen: Bootstrap-TOML oder Standardwerte.",
     "knxBootstrapNotice": "Diese Formulare bearbeiten die Bootstrap-TOML. Nach ETS-Programmierung und Neustart liefert ETS die Anwendungseinstellungen. Unten steht die vom laufenden Server geladene Konfiguration; neue Downloads können einen Neustart erfordern.",

@@ -782,6 +782,7 @@ pub fn default_config_toml() -> String {
 
 [system]
 log_level = "info"
+state_dir = "/data/snapdog/state"
 
 [audio]
 sample_rate = 48000
@@ -1932,6 +1933,12 @@ fn parse_group_address_part(label: &str, part_name: &str, value: &str, max: u16)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_server_configuration_uses_persistent_os_state_directory() {
+        let doc = default_config_toml().parse::<DocumentMut>().unwrap();
+        assert_eq!(parse_document(&doc).system.state_dir, "/data/snapdog/state");
+    }
 
     #[test]
     fn device_mode_rejects_mixed_group_addresses() {

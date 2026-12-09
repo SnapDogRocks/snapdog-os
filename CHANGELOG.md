@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/SnapDogRocks/snapdog-os/compare/v0.18.0...v0.18.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps:** update serde and serde_json to clear RustSec advisories ([#329](https://github.com/SnapDogRocks/snapdog-os/issues/329)) ([099ca50](https://github.com/SnapDogRocks/snapdog-os/commit/099ca50d8991ec0fd247e3cb99547112ea855c90))
+
 ## [0.18.0](https://github.com/SnapDogRocks/snapdog-os/compare/v0.17.6...v0.18.0) (2026-12-06)
 
 

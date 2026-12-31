@@ -96,7 +96,7 @@ necessary, verify its checks, then close the superseded bot PRs. See
 
 The default-branch ruleset requires `Lint & Test`, `Security Audit`,
 `Cross-compile (aarch64)`, `Release Sanity`, `CodeQL Coverage`, and
-the final `CodeQL` check. This also applies to Release Please auto-merges.
+the final `CodeQL` check. This also applies to Release Please PRs.
 The new checks are bound to their GitHub integration IDs, not merely their names.
 
 `CodeQL Coverage` reads the `codeql.yml` workflow for the exact PR head. It

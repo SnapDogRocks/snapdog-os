@@ -26,8 +26,12 @@ class ReleaseRoutingContractTests(unittest.TestCase):
             "private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}", release_please
         )
         self.assertEqual(
-            release_please.count("${{ steps.app-token.outputs.token }}"), 2
+            release_please.count("${{ steps.app-token.outputs.token }}"), 1
         )
+        # Merging the release PR publishes to every stable device, so a person
+        # does it. The job must not merge or queue the PR itself.
+        self.assertNotIn("gh pr merge", release_please)
+        self.assertNotIn("enqueuePullRequest", release_please)
         self.assertNotIn("branches: [main]", os_release)
         self.assertIn('tags: ["v*"]', os_release)
         self.assertIn("workflow_dispatch:", os_release)

@@ -7,7 +7,8 @@ automatic beta build immediately followed by the same stable build.
 ## Trigger Model
 
 1. A push to `main` runs `.github/workflows/release-please.yml` only.
-2. Release Please updates its shared release PR and enables squash auto-merge.
+2. Release Please updates its shared release PR. I merge it by hand when the OS
+   release should go out. The workflow never enables auto-merge on it.
 3. Merging that PR creates protected component tags and draft releases with a
    GitHub App installation token from the `release` environment. Not
    `GITHUB_TOKEN`: GitHub suppresses workflow runs for events it creates, so a

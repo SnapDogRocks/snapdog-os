@@ -53,26 +53,10 @@ jobs:
           client-id: ${{ vars.RELEASE_PLEASE_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
 
+      # The release PR is merged by hand. Merging it publishes the stable OS image
+      # without a further prompt, so this job must never enable auto-merge on it.
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
-        id: rp
         with:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-
-      - name: Enable auto-merge for release PR
-        if: ${{ steps.rp.outputs.pr }}
-        env:
-          PR_JSON: ${{ steps.rp.outputs.pr }}
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: |
-          set -euo pipefail
-          # release-please-action's `pr` output is a PullRequest object with
-          # `.number` — it has no `.html_url`.
-          PR_NUMBER=$(echo "$PR_JSON" | jq -r .number)
-          if [ -n "$PR_NUMBER" ] && [ "$PR_NUMBER" != "null" ]; then
-            echo "Enabling auto-merge for release PR #${PR_NUMBER}"
-            # No --delete-branch: this job has no checkout, and branch cleanup
-            # through gh requires a local Git repository.
-            gh pr merge --auto --squash "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
-          fi

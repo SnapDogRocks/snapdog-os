@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.2](https://github.com/SnapDogRocks/snapdog-os/compare/v0.18.1...v0.18.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** update zbus and js-yaml for security advisories ([#353](https://github.com/SnapDogRocks/snapdog-os/issues/353)) ([2820f2d](https://github.com/SnapDogRocks/snapdog-os/commit/2820f2de40b7b40f5f84b8409b6a3051ce49202e))
+
 ## [0.18.1](https://github.com/SnapDogRocks/snapdog-os/compare/v0.18.0...v0.18.1) (2026-12-09)
 
 

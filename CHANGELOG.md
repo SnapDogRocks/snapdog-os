@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.3](https://github.com/SnapDogRocks/snapdog-os/compare/v0.18.2...v0.18.3) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** bump snapdog to 0.38.2 ([#348](https://github.com/SnapDogRocks/snapdog-os/issues/348)) ([66c7504](https://github.com/SnapDogRocks/snapdog-os/commit/66c7504d9c7b2798e65fb3a4d905ebf020fb01f6))
+
 ## [0.18.2](https://github.com/SnapDogRocks/snapdog-os/compare/v0.18.1...v0.18.2) (2026-12-31)
 
 
